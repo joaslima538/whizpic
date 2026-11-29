@@ -5,12 +5,18 @@ const stepsNode = document.querySelector('#steps');
 const summary = document.querySelector('#summary');
 const message = document.querySelector('#message');
 const printBook = document.querySelector('#print-book');
-const labels = ['Informações','Personagens','História','Geração IA','Criação'];
+const labels = [
+  ['Universo','<circle cx="12" cy="12" r="8"/><path d="M4 12h16m-8-8a13 13 0 0 1 0 16 13 13 0 0 1 0-16Z"/>'],
+  ['Elenco','<circle cx="9" cy="8" r="3"/><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1m1-14a3 3 0 0 1 0 6m6 8v-1a5 5 0 0 0-4-5"/>'],
+  ['Enredo','<path d="M4 4h12a2 2 0 0 1 2 2v14H6a2 2 0 0 1-2-2V4zm4 5h6m-6 4h6"/>'],
+  ['Bancada','<path d="M12 2l2.1 6.4L20.5 11l-6.4 2.6L12 20l-2.1-6.4L3.5 11l6.4-2.6L12 2Zm7 14v5m-2.5-2.5h5"/>'],
+  ['Livro','<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zm0 0v14"/>']
+];
 const sections = [
-  ['O começo do livro','Escolha o tom, o público e a direção visual.'],
+  ['Que mundo vamos criar?','Comece pelo universo. Você ajusta a idade e o estilo aqui mesmo.'],
   ['Quem vive a história?','Defina até duas personagens. Cada uma tem suas próprias referências e um papel na aventura.'],
-  ['Conte a ideia','A IA usa os detalhes para escrever o livro e dirigir cada cena. Leia e ajuste o roteiro antes de ilustrar.'],
-  ['Da ideia à imagem','Comece pela capa. Ela serve de referência visual para as páginas seguintes.'],
+  ['Como começa a aventura?','Escreva sua ideia ou escolha um começo para adaptar.'],
+  ['O livro ganha forma','O estúdio cria a capa, usa essa referência no miolo e confere cada cena.'],
   ['Seu livro','Folheie as páginas prontas e salve uma cópia em PDF.']
 ];
 const fields = [
@@ -23,7 +29,7 @@ const newPerson = () => ({name:'',description:'',trait:'',photos:[]});
 const emptyDraft = () => ({
   step:0,brief:{title:'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:'realista',count:4,
     premise:'',object:'',habit:'',message:'',consent:false,characters:[newPerson()]},
-  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[]
+  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false
 });
 let draft = emptyDraft();
 let busy = false;
@@ -32,6 +38,8 @@ let accessCode = '';
 try { accessCode = sessionStorage.getItem('whizpic-pilot-access') || ''; } catch {}
 let saveTimer;
 let noticeTimer;
+let selectedImage=-1;
+let progressText='';
 
 const database = new Promise((resolve,reject) => {
   const request = indexedDB.open('whizpic-pilot',1);
@@ -82,20 +90,35 @@ const validCover = () => Boolean(draft.images[-1] && !draft.stale[-1]);
 const indices = () => [-1,...Array.from({length:draft.brief.count},(_,index)=>index)];
 const finished = () => Boolean(draft.plan && !draft.sourceDirty && indices().every(index=>draft.images[index] && !draft.stale[index]));
 const approvedBook = () => finished() && indices().every(index=>draft.approved[index]);
-const maxStep = () => finished() ? 4 : draft.plan && !draft.sourceDirty ? 3 : 2;
+const maxStep = () => finished() ? 4 : draft.auto || (draft.plan && !draft.sourceDirty) ? 3 : 2;
 const hasPhoto = () => draft.brief.characters.some(person=>person.photos.length>0);
+
+const themes = [
+  ['Aventura','Um caminho por descobrir','../dino.webp'],['Fantasia','Um mundo encantado','../castle.webp'],
+  ['Natal','Uma noite cheia de luz','../natal/cover.webp'],['Mistério','Siga uma pista','../farol/cover.webp'],
+  ['Cotidiano','⌂'],['Natureza','❋'],['Educativo','✎']
+];
+const choices=(field, values, current, visuals=false)=>`<div class="creative-choices ${visuals?'visual-choices':''}">${values.map(([value,label,description,art])=>
+  `<button type="button" data-action="choice" data-choice-field="${field}" data-value="${esc(value)}" aria-pressed="${String(value)===String(current)}">
+    ${art?`<img src="${art}" alt="">`:''}<span><strong>${label}</strong>${description?`<small>${description}</small>`:''}</span></button>`).join('')}</div>`;
 
 function basic() {
   const b=draft.brief;
   return `<div class="pilot-form">
-    ${input('title','Título do livro <small>Opcional. A IA pode sugerir um.</small>',b.title,90,'placeholder="Ex. O mistério da estação azul"')}
+    <fieldset class="creative-field"><legend>Escolha um universo</legend>
+    ${choices('theme',themes.slice(0,4).map(([name,description,art])=>[name,name,description,art]),b.theme,true)}
+    ${choices('theme',themes.slice(4).map(([name,icon])=>[name,`${icon} ${name}`]),b.theme)}</fieldset>
+    <fieldset class="creative-field"><legend>Direção visual</legend>
+    ${choices('style',[['realista','Fotorealista','Luz e expressões naturais','../natal/page-2.webp'],
+      ['ilustrado','Guache','Pinceladas e cores vivas','../forest.webp']],b.style,true)}</fieldset>
     <div class="pilot-grid">
-      ${select('theme','Tema',b.theme,['Aventura','Fantasia','Natal','Cotidiano','Natureza','Mistério','Educativo'].map(x=>[x,x]))}
-      ${select('audience','Faixa etária',b.audience,[['2–5','2 a 5 anos'],['6–10','6 a 10 anos']])}
-      ${select('tone','Linguagem',b.tone,[['Infantil','Infantil'],['Poética','Poética'],['Educativa','Educativa']])}
-      ${select('style','Estilo das imagens',b.style,[['realista','Fotorealista'],['ilustrado','Ilustração em guache']])}
-      ${select('count','Número de páginas',b.count,[[4,'4 páginas + capa'],[6,'6 páginas + capa']])}
+      ${select('audience','Para quem é o livro?',b.audience,[['2–5','2 a 5 anos'],['6–10','6 a 10 anos']])}
+      ${select('count','Tamanho do livro',b.count,[[4,'4 páginas + capa'],[6,'6 páginas + capa']])}
     </div>
+    <details class="creative-details"><summary>Título e linguagem</summary><div class="pilot-form">
+      ${input('title','Título do livro <small>Opcional. A IA pode sugerir um.</small>',b.title,90,'placeholder="Ex. O mistério da estação azul"')}
+      ${select('tone','Linguagem',b.tone,[['Infantil','Infantil'],['Poética','Poética'],['Educativa','Educativa']])}
+    </div></details>
   </div>`;
 }
 
@@ -129,53 +152,76 @@ function storyPlan() {
       </details>`).join('')}</div>`;
 }
 
+const starters = [
+  ['object','✧','Um objeto fora do lugar','encontra um objeto perdido num lugar familiar. O objeto tem uma pista sobre quem o deixou ali, mas a primeira hipótese leva a um lugar inesperado.'],
+  ['place','◎','Um lugar que mudou','chega a um lugar conhecido e percebe que algo importante mudou. Para descobrir o que aconteceu, precisa ouvir alguém que costuma passar despercebido.'],
+  ['choice','◇','Uma escolha importante','precisa decidir entre completar um plano que preparou há dias ou ajudar alguém a terminar algo importante. A escolha faz a aventura tomar outro rumo.']
+];
+
 function story() {
   const b=draft.brief;
   return `<div class="pilot-form">
-    <label>Conte sua história <small>Pelo menos 50 caracteres. Inclua o lugar, o que muda e uma decisão da criança.</small><textarea data-brief="premise" rows="5" maxlength="2400" placeholder="Ex. Numa vila de pescadores, a praça fica sem luz na noite de Natal. Nina tem um mapa, Theo trouxe uma lanterna…">${esc(b.premise)}</textarea></label>
+    <div class="creative-choices story-starters">${starters.map(([id,icon,label])=>`<button type="button" data-action="starter" data-value="${id}"><span class="starter-icon" aria-hidden="true">${icon}</span><strong>${label}</strong></button>`).join('')}</div>
+    <label>Sua ideia <small>Inclua o lugar, o que muda e uma decisão da criança. Mínimo de 50 caracteres.</small><textarea data-brief="premise" rows="4" maxlength="2400" placeholder="Ex. A árvore de Natal da praça se apaga. Duas crianças decidem acender suas próprias estrelas de papel…">${esc(b.premise)}</textarea></label>
+    <details class="creative-details"><summary>Detalhes que só essa criança teria</summary><div class="pilot-form">
     <div class="pilot-grid">
       ${input('object','Objeto querido',b.object,130,'placeholder="Ex. um coelho de pano"')}
       ${input('habit','Jeitinho ou frase',b.habit,180,'placeholder="Ex. conta até três antes de tentar"')}
     </div>
     ${input('message','Tema que quer transmitir',b.message,180,'placeholder="Ex. pedir ajuda também é coragem"')}
+    </div></details>
   </div>
-  <div class="pilot-actions">${button('plan',draft.plan?'Gerar novo roteiro com IA':'Gerar roteiro com IA',{disabled:busy||connection!=='ready'})}
-    ${draft.sourceDirty?'<p class="hint danger">O briefing mudou. Gere um novo roteiro para usar as alterações.</p>':''}</div>
-  ${storyPlan()}`;
-}
-
-function imageTile(index) {
-  const name=index<0?'Capa':draft.plan.pages[index].heading;
-  const image=draft.images[index];
-  const review=draft.reviews[index];
-  const state=draft.stale[index]?'Direção alterada. Gere novamente.':draft.approved[index]?'Aprovada':image?'Pronta para revisão':'Aguardando geração';
-  return `<article class="pilot-tile">
-    ${image?`<img src="${esc(image)}" alt="Ilustração de ${esc(name)}" loading="lazy">`:'<div class="image-placeholder">Sem ilustração</div>'}
-    <div><h3>${index<0?'Capa':`${index+1}. ${esc(name)}`}</h3><p>${state}</p>
-    ${image&&!draft.stale[index]?`<details class="visual-notes"><summary>Revisão visual</summary>${review?.length
-      ?`<ul>${review.map(issue=>`<li>${esc(issue)}</li>`).join('')}</ul>`
-      :`<p>${review?'A revisão automática não sinalizou divergências. Confira as duas referências e a cena.':'Revisão automática indisponível. Confira a imagem manualmente.'}</p>`}</details>`:''}
-    ${image?`<label class="hint">Ajuste desta imagem <textarea data-feedback="${index}" rows="2" maxlength="500" placeholder="Ex. manter o casaco azul da página anterior"></textarea></label>`:''}
-    <button class="btn small secondary" type="button" data-action="illustrate" data-index="${index}" ${busy||connection!=='ready'||(index>=0&&!validCover())?'disabled':''}>${image?'Refazer imagem':'Gerar imagem'}</button>
-    ${image&&!draft.stale[index]?`<button class="text-link" type="button" data-action="approve" data-index="${index}" ${busy?'disabled':''}>${draft.approved[index]?'Desmarcar aprovação':'Aprovar'}</button>`:''}
-    </div></article>`;
+  ${draft.plan?`<details class="creative-details saved-script"><summary>Ver e editar roteiro atual</summary><div>${storyPlan()}</div></details>`:''}
+  <div class="pilot-actions">
+    ${button('automatic',draft.plan&&!draft.sourceDirty?(finished()?'Abrir livro':'Criar livro completo'):'Criar meu livro',{disabled:busy||connection!=='ready'})}
+    ${button('plan',draft.plan?'Atualizar só o roteiro':'Prévia de roteiro',{secondary:true,disabled:busy||connection!=='ready'})}
+    ${button('back','Voltar ao elenco',{secondary:true,disabled:busy})}
+  </div>
+  ${!finished()?'<p class="hint">Criar meu livro usa créditos para o roteiro, a capa e as páginas. Você pode revisar o resultado depois.</p>':''}`;
 }
 
 function illustrations() {
-  if (!draft.plan || draft.sourceDirty) return '<p>Gere o roteiro atualizado antes de ilustrar.</p>';
+  const total=draft.brief.count+1;
   const count=indices().filter(index=>draft.images[index]&&!draft.stale[index]).length;
-  return `<div class="pilot-plan-head"><h3>${esc(draft.plan.title)}</h3>
-      <p>${count} de ${draft.brief.count+1} imagens prontas. Confira o rosto, o traje, a reação e os objetos em cada página.</p>
-    </div><div class="pilot-actions">
-    ${button('batch','Gerar páginas pendentes',{disabled:busy||connection!=='ready'||!validCover()||count===draft.brief.count+1})}
-    </div><div class="pilot-images">${indices().map(imageTile).join('')}</div>`;
+  const index=selectedImage;
+  const image=draft.images[index];
+  const page=index<0?null:draft.plan?.pages[index];
+  const review=draft.reviews[index];
+  const title=index<0?'Capa':page?.heading||`Página ${index+1}`;
+  const state=draft.stale[index]?'Direção alterada':draft.approved[index]?'Aprovada':image?'Pronta para revisão':'Aguardando geração';
+  const hasPlan=Boolean(draft.plan&&!draft.sourceDirty);
+  const thumbnails=indices().map(i=>`<button type="button" class="film-item" data-action="select-image" data-index="${i}" aria-pressed="${i===index}" aria-label="${i<0?'Capa':`Página ${i+1}`}" title="${i<0?'Capa':`Página ${i+1}`}">
+    ${draft.images[i]?`<img src="${esc(draft.images[i])}" alt="">`:`<span class="film-placeholder" aria-hidden="true">${i<0?'✦':i+1}</span>`}
+    <span>${i<0?'Capa':i+1}${draft.approved[i]?' ✓':''}</span></button>`).join('');
+  return `<div class="work-progress"><div><strong>${esc(draft.plan?.title||draft.brief.title||'Preparando a história')}</strong><span>${count} / ${total} imagens</span></div>
+    <progress max="${total}" value="${count}" aria-label="Ilustrações prontas"></progress>
+    <p id="work-status" role="status">${esc(progressText||(finished()?'Livro pronto para folhear.':'A capa é usada como referência visual para as páginas.'))}</p></div>
+    <nav class="filmstrip" aria-label="Capa e páginas">${thumbnails}</nav>
+    <div class="work-preview">
+      <div class="work-image">${image?`<img src="${esc(image)}" alt="Ilustração de ${esc(title)}">`:
+        `<div class="work-placeholder" data-working="${busy}"><span aria-hidden="true">✦</span><p>${busy?'Criando seu livro':esc(state)}</p></div>`}</div>
+      <div class="work-detail"><h3>${esc(title)}</h3><p>${esc(state)}</p>
+      ${page?`<details><summary>Ler esta página</summary><p>${esc(page.body)}</p></details>`:''}
+      ${image&&!draft.stale[index]?`<details class="visual-notes"><summary>Conferência visual</summary>${review?.length
+        ?`<ul>${review.map(issue=>`<li>${esc(issue)}</li>`).join('')}</ul>`
+        :`<p>${review?'Nenhuma divergência foi sinalizada. Confira a imagem antes de aprovar.':'Conferência automática indisponível.'}</p>`}</details>`:''}
+      ${image?`<details><summary>Ajustar esta imagem</summary><label class="hint">O que deve mudar? <textarea data-feedback="${index}" rows="2" maxlength="500" placeholder="Ex. Manter o casaco azul"></textarea></label>
+      ${`<button class="btn small secondary" type="button" data-action="illustrate" data-index="${index}" ${busy||connection!=='ready'||!hasPlan?'disabled':''}>Refazer cena</button>`}</details>`:''}
+      ${image&&!draft.stale[index]?`<button class="text-link" type="button" data-action="approve" data-index="${index}" ${busy?'disabled':''}>${draft.approved[index]?'Desmarcar aprovação':'Aprovar imagem'}</button>`:''}
+    </div></div>
+    ${!finished()&&!busy?`<div class="pilot-actions">${button('automatic',count?'Continuar criação':'Criar livro completo',{disabled:connection!=='ready'})}</div>`:''}`;
 }
 
 function finalBook() {
   if (!finished()) return '<p>Complete as ilustrações para abrir o livro.</p>';
+  const approved=approvedBook();
+  const issues=indices().filter(index=>draft.reviews[index]?.length).length;
   return `<div class="pilot-review" id="pilot-reader"></div>
-    <div class="pilot-actions">${button('print','Salvar PDF da prévia')}${button('back','Voltar à revisão',{secondary:true})}</div>
-    <p class="hint">${approvedBook()?'Todas as imagens foram aprovadas neste navegador.':'Esta é a prévia. Para registrar sua aprovação, revise cada imagem na etapa de geração.'}</p>`;
+    <div class="pilot-actions">${button('print','Salvar PDF da prévia')}
+    ${approved?'':button('approve-all','Aprovar livro',{secondary:true})}
+    ${button('back','Revisar cenas',{secondary:true})}</div>
+    <p class="hint">${approved?'Todas as imagens foram aprovadas neste navegador.':
+      issues?`A conferência sinalizou ${issues} ${issues===1?'imagem':'imagens'} para revisão. Você pode abrir a bancada e conferir antes de aprovar.`:'A aprovação registra o aceite do livro neste navegador.'}</p>`;
 }
 
 function renderSummary() {
@@ -191,16 +237,16 @@ function renderSummary() {
 function render() {
   const step=draft.step;
   const [title,description]=sections[step];
-  stepsNode.innerHTML=labels.map((label,index)=>`<li><button type="button" data-action="step" data-step="${index}" ${index===step?'aria-current="step"':''} ${busy||index>maxStep()?'disabled':''}><span>${index+1}</span>${label}</button></li>`).join('');
+  stepsNode.innerHTML=labels.map(([label,icon],index)=>`<li><button type="button" data-action="step" data-step="${index}" ${index===step?'aria-current="step"':''} ${busy||index>maxStep()?'disabled':''}><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></span>${label}</button></li>`).join('');
   const pending=draft.pending&&!busy?'<div class="pilot-actions">'+button('resume','Retomar tarefa pendente',{disabled:connection!=='ready'})+'</div>':'';
   editor.innerHTML=`<h2 id="step-title" tabindex="-1">${title}</h2><p class="pilot-lead">${description}</p>
     ${[basic,references,story,illustrations,finalBook][step]()}
     ${pending}
-    ${step<4?`<div class="pilot-actions">${step?button('back','← Voltar',{secondary:true,disabled:busy}):''}
-    ${button('next',step===3?'Folhear meu livro →':'Continuar →',{disabled:busy||(step===2&&(!draft.plan||draft.sourceDirty))||(step===3&&!finished())})}
+    ${step!==2&&step<4?`<div class="pilot-actions">${step?button('back','← Voltar',{secondary:true,disabled:busy}):''}
+    ${button('next',step===3?'Folhear meu livro →':'Continuar →',{disabled:busy||(step===3&&!finished())})}
     </div>`:''}`;
   renderSummary();
-  if (busy) editor.querySelectorAll('input,textarea,select,button').forEach(control=>{control.disabled=true;});
+  if (busy) editor.querySelectorAll('input,textarea,select,button:not([data-action=select-image])').forEach(control=>{control.disabled=true;});
   if (step===4 && finished()) {
     const pages=draft.plan.pages.map((page,index)=>({title:page.heading,body:page.body,image:draft.images[index],alt:page.setting}));
     mountReader(document.querySelector('#pilot-reader'),{title:draft.plan.title,coverArt:draft.images[-1],
@@ -291,7 +337,7 @@ async function applyResult(pending,result) {
     draft.approved={};
     draft.stale={};
     draft.reviews={};
-    draft.step=2;
+    draft.step=draft.auto?3:2;
   } else {
     draft.images[pending.index]=result.image;
     draft.reviews[pending.index]=result.visualReview;
@@ -321,7 +367,10 @@ async function polling() {
         await api(jobPath,{method:'DELETE'}).catch(()=>{});
         throw new Error(status.error||'A geração não foi concluída.');
       }
-      notice(status.stage||'Processando…',false,true);
+      progressText=status.stage||'Processando…';
+      const workStatus=document.querySelector('#work-status');
+      if (workStatus) workStatus.textContent=progressText;
+      else notice(progressText,false,true);
       await new Promise(resolve=>setTimeout(resolve,2500));
     }
     throw new Error('A tarefa ainda está em andamento. Use Retomar tarefa pendente.');
@@ -352,7 +401,7 @@ async function operation(task) {
   if (busy) return;
   busy=true;
   render();
-  notice('Enviando para a IA…',false,true);
+  notice(draft.step===3?'':'Enviando para a IA…',false,true);
   try {
     await task();
     notice('Etapa concluída.');
@@ -360,7 +409,35 @@ async function operation(task) {
     notice(error instanceof Error ? error.message : 'Não foi possível concluir a etapa.',true);
   } finally {
     busy=false;
+    progressText='';
     render();
+  }
+}
+
+async function createCompleteBook() {
+  prerequisites();
+  draft.auto=true;
+  draft.step=3;
+  selectedImage=-1;
+  progressText='Preparando o roteiro…';
+  await persist();
+  render();
+  try {
+    if (draft.pending) await polling();
+    if (!draft.plan || draft.sourceDirty) await run('plan');
+    for (const index of indices()) {
+      if (draft.images[index] && !draft.stale[index]) continue;
+      selectedImage=index;
+      progressText=index<0?'Criando a capa…':`Criando a página ${index+1}…`;
+      render();
+      await run('illustration',index);
+    }
+    if (finished()) draft.step=4;
+  } finally {
+    // A pending provider task can be recovered after a connection interruption.
+    draft.auto=Boolean(draft.pending);
+    if (!draft.auto && (!draft.plan || draft.sourceDirty)) draft.step=2;
+    await persist();
   }
 }
 
@@ -377,7 +454,6 @@ editor.addEventListener('input',event=>{
     const name=field.dataset.brief;
     draft.brief[name]=field.type==='checkbox'?field.checked:name==='count'?Number(field.value):field.value;
     changeSource();
-    if (draft.sourceDirty && draft.step===2) editor.querySelector('[data-action=next]').disabled=true;
     renderSummaryUnlessTyping();
   }
   if (field.dataset.person!==undefined) {
@@ -426,13 +502,44 @@ summary.addEventListener('submit',async event=>{
   try { sessionStorage.setItem('whizpic-pilot-access',accessCode); } catch {}
   await connect();
   if (connection==='access') notice('A chave de acesso está incorreta.',true);
+  if (connection==='ready' && (draft.pending||draft.auto)) operation(draft.auto?createCompleteBook:polling);
 });
 
 document.addEventListener('click',async event=>{
   const target=event.target.closest('[data-action]');
-  if (!target || busy) return;
+  if (!target) return;
   const {action}=target.dataset;
+  if (busy && action!=='select-image') return;
   const index=Number(target.dataset.index);
+  if (action==='select-image') {
+    selectedImage=index;
+    render();
+    editor.querySelector(`[data-index="${index}"][data-action=select-image]`)?.focus({preventScroll:true});
+    return;
+  }
+  if (action==='choice') {
+    draft.brief[target.dataset.choiceField]=target.dataset.value;
+    changeSource();
+    render();
+    editor.querySelector(`[data-choice-field="${target.dataset.choiceField}"][data-value="${target.dataset.value}"]`)?.focus({preventScroll:true});
+    return;
+  }
+  if (action==='starter') {
+    const field=editor.querySelector('[data-brief=premise]');
+    const idea=starters.find(([id])=>id===target.dataset.value)?.[3];
+    const name=draft.brief.characters[0].name.trim()||'A personagem principal';
+    if (idea) {
+      field.value=[field.value.trim(),`${name} ${idea}`].filter(Boolean).join('\n\n').slice(0,2400);
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    field.focus();
+    return;
+  }
+  if (action==='automatic') {
+    if (finished()) return setStep(4);
+    if (draft.sourceDirty&&Object.keys(draft.images).length&&!confirm('A ideia mudou. A nova versão substituirá as ilustrações depois de gerar o roteiro. Continuar?')) return;
+    return operation(createCompleteBook);
+  }
   if (action==='step') return setStep(Number(target.dataset.step));
   if (action==='next') return setStep(draft.step+1);
   if (action==='back') return setStep(draft.step-1);
@@ -453,19 +560,17 @@ document.addEventListener('click',async event=>{
     const feedback=editor.querySelector(`[data-feedback="${index}"]`)?.value.trim()||'';
     return operation(()=>run('illustration',index,feedback));
   }
-  if (action==='batch') return operation(async()=>{
-    if (draft.pending) await polling();
-    for (const index of indices().slice(1)) {
-      if (!draft.images[index]||draft.stale[index]) {
-        await run('illustration',index);
-        render();
-      }
-    }
-  });
+  if (action==='approve-all' && finished()) {
+    const flagged=indices().some(i=>draft.reviews[i]?.length&&!draft.approved[i]);
+    if (flagged&&!confirm('A conferência visual sinalizou imagens. Você já conferiu as cenas e quer aprovar o livro?')) return;
+    draft.approved=Object.fromEntries(indices().map(i=>[i,true]));
+    await persist();
+    render();
+  }
   if (action==='approve' && draft.images[index] && !draft.stale[index]) {
     draft.approved[index]=!draft.approved[index]; await persist(); render();
   }
-  if (action==='resume') return operation(polling);
+  if (action==='resume') return operation(draft.auto?createCompleteBook:polling);
   if (action==='print') return buildPrint();
 });
 
@@ -474,4 +579,4 @@ draft.reviews ||= {};
 if (draft.step>maxStep()) draft.step=maxStep();
 render();
 await connect();
-if (draft.pending && connection==='ready') operation(polling);
+if ((draft.pending||draft.auto) && connection==='ready') operation(draft.auto?createCompleteBook:polling);

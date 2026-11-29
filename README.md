@@ -21,7 +21,7 @@ Se preferir criar o Static Site manualmente, use o `buildCommand` de `render.yam
 
 ## Piloto Crie do Zero com IA
 
-O piloto fica em `/assets/piloto/` e é acessível pelo botão **Começar do zero** no site ou no estúdio. Com o motor conectado, aceita um briefing inédito, cria um roteiro editável em português, passa por uma revisão de texto e gera capa e quatro ou seis páginas ilustradas. Cada imagem pode ser refeita e aprovada separadamente. A saída é uma prévia folheável e um PDF salvo pela caixa de impressão do navegador.
+O piloto fica em `/assets/piloto/` e é acessível pelo botão **Começar do zero** no site ou no estúdio. Com o motor conectado, aceita um briefing inédito, com um clique cria e revisa o roteiro em português, gera a capa e depois as quatro ou seis páginas. O roteiro pode ser pré-visualizado e editado antes de ilustrar. Cada imagem pode ser refeita e aprovada separadamente. A saída é uma prévia folheável e um PDF salvo pela caixa de impressão do navegador.
 
 ### Executar localmente
 
