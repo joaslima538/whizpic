@@ -91,3 +91,29 @@ test('a API protege o motor, permite recuperar uma tarefa e apagar o resultado',
     await new Promise(resolve=>server.close(resolve));
   }
 });
+
+test('a capa segue a própria cena e a revisão corrige figurino e pose copiados',async()=>{
+  const {heading,body,...cover}=scene;
+  const directedCover={...cover,wardrobe:'Túnica de linho e colete de couro originais',action:'Estende a mão para o dragão'};
+  const authored={...plan,cover:directedCover};
+  const renders=[];
+  let reviews=0;
+  const engine=createEngine('test-key',async(url,options)=>{
+    if (url.endsWith('/images/edits')) {
+      renders.push(options.body.get('prompt'));
+      return Response.json({data:[{b64_json:renders.length===1?'/9j/2Q==':'/9j//9k='}]});
+    }
+    const body=JSON.parse(options.body);
+    assert.equal(body.input[0].content.filter(part=>part.type==='input_image').length,3);
+    assert.match(body.instructions,/copiou por engano a pose/);
+    return structured(reviews++===0?{issues:['Trocar a camiseta por túnica e mudar o gesto da mão.'],critical:true}:{issues:[],critical:false});
+  });
+  const result=await engine.illustration({brief,plan:authored,index:-1},()=>{});
+  assert.equal(renders.length,2);
+  assert.match(renders[0],/30% superiores/);
+  assert.match(renders[0],/Estende a mão para o dragão/);
+  assert.match(renders[0],/somente feições e cabelo/);
+  assert.match(renders[1],/Trocar a camiseta por túnica/);
+  assert.equal(result.image,'data:image/jpeg;base64,/9j//9k=');
+  assert.deepEqual(result.visualReview,[]);
+});

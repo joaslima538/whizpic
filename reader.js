@@ -89,7 +89,12 @@ export function mountReader(host, story) {
     panel.className = cover ? 'reader-cover' : 'reader-art';
     const image = cover && story.coverArt ? story.coverArt : `assets/${art}.webp`;
     panel.style.backgroundImage = `url("${image}")`;
-    if (cover) {
+    if (cover && story.coverTypeset) {
+      panel.classList.add('cover-typeset');
+      panel.setAttribute('role','img');
+      panel.setAttribute('aria-label',story.title);
+    }
+    if (cover && !story.coverTypeset) {
       const mark = document.createElement('small');
       const title = document.createElement('h3');
       mark.textContent = 'WHIZPIC';

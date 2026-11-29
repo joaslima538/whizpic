@@ -149,3 +149,14 @@ body{background:#fbf8ff}
 @keyframes work-pulse{50%{transform:scale(1.13);opacity:.7}}
 @media(prefers-reduced-motion:reduce){.work-placeholder[data-working="true"] span{animation:none}}
 @media(max-width:740px){.pilot-hero img{width:27%}}
+@media print{
+  .print-page.print-cover{background:#1c152b}
+  .print-page.print-cover img{height:199mm;object-fit:contain}
+}
+#crop-dialog{width:min(500px,calc(100% - 24px));max-height:calc(100dvh - 24px);border:1px solid #e6d8f3;border-radius:18px;padding:20px;color:var(--ink);background:#fff}
+#crop-dialog::backdrop{background:#211433aa}
+#crop-dialog h2{font-size:26px}
+#crop-dialog p{margin-top:5px;font-size:13px}
+#crop-preview{width:min(100%,255px);height:auto;border-radius:9px;justify-self:center}
+#crop-dialog input[type=range]{min-height:24px;padding:0;accent-color:#6238dd}
+#crop-dialog .pilot-actions{margin-top:0}

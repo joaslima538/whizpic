@@ -395,3 +395,5 @@ input:read-only{background:#f7f2fa}
 .spread>.reader-story-0,.turn-bed>.reader-story-0{border-radius:10px 0 0 10px;box-shadow:-3px 6px #aa91ca}
 .spread>.reader-story-1,.turn-bed>.reader-story-1{border-radius:0 12px 12px 0;box-shadow:3px 4px #f9ead7,7px 7px #ac92ce}
 .sheet-face>.reader-story-leaf{height:100%}
+.reader-cover.cover-typeset{background-size:contain;background-position:center;background-repeat:no-repeat;background-color:#1c152b}
+.reader-cover.cover-typeset::before{content:none}

@@ -1,10 +1,15 @@
 import {mountReader} from '../../reader.js';
+import {composeCover} from './cover.js';
 
 const editor = document.querySelector('#editor');
 const stepsNode = document.querySelector('#steps');
 const summary = document.querySelector('#summary');
 const message = document.querySelector('#message');
 const printBook = document.querySelector('#print-book');
+const cropDialog=document.querySelector('#crop-dialog');
+const cropForm=document.querySelector('#crop-form');
+const cropCanvas=document.querySelector('#crop-preview');
+let cropping;
 const labels = [
   ['Universo','<circle cx="12" cy="12" r="8"/><path d="M4 12h16m-8-8a13 13 0 0 1 0 16 13 13 0 0 1 0-16Z"/>'],
   ['Elenco','<circle cx="9" cy="8" r="3"/><path d="M3 19v-1a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v1m1-14a3 3 0 0 1 0 6m6 8v-1a5 5 0 0 0-4-5"/>'],
@@ -25,7 +30,7 @@ const fields = [
   ['emotion','Reação da personagem',260],['wardrobe','Traje',260],
   ['continuity','Continuidade de objetos e detalhes',330],['framing','Enquadramento',240]
 ];
-const newPerson = () => ({name:'',description:'',trait:'',photos:[]});
+const newPerson = () => ({name:'',description:'',wardrobe:'',trait:'',photos:[]});
 const emptyDraft = () => ({
   step:0,brief:{title:'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:'realista',count:4,
     premise:'',object:'',habit:'',message:'',consent:false,characters:[newPerson()]},
@@ -40,6 +45,7 @@ let saveTimer;
 let noticeTimer;
 let selectedImage=-1;
 let progressText='';
+let composedCover;
 
 const database = new Promise((resolve,reject) => {
   const request = indexedDB.open('whizpic-pilot',1);
@@ -102,6 +108,16 @@ const choices=(field, values, current, visuals=false)=>`<div class="creative-cho
   `<button type="button" data-action="choice" data-choice-field="${field}" data-value="${esc(value)}" aria-pressed="${String(value)===String(current)}">
     ${art?`<img src="${art}" alt="">`:''}<span><strong>${label}</strong>${description?`<small>${description}</small>`:''}</span></button>`).join('')}</div>`;
 
+function coverWithTitle() {
+  const raw=draft.images[-1];
+  const title=draft.plan?.title||draft.brief.title||'Uma história WhizPic';
+  if (!composedCover || composedCover.raw!==raw || composedCover.title!==title) {
+    composedCover={raw,title,image:composeCover(raw,title)};
+    composedCover.image.catch(()=>{});
+  }
+  return composedCover.image;
+}
+
 function basic() {
   const b=draft.brief;
   return `<div class="pilot-form">
@@ -126,11 +142,13 @@ function references() {
   return `<div class="pilot-form">${draft.brief.characters.map((person,index)=>`<fieldset class="pilot-character">
     <legend>Personagem ${index+1}</legend>
     <label>Nome <input data-person="${index}" data-field="name" maxlength="45" value="${esc(person.name)}" placeholder="Ex. Nina"></label>
-    <label>Traços e roupa que devem permanecer <small>Opcional quando há foto</small><textarea data-person="${index}" data-field="description" rows="2" maxlength="320" placeholder="Ex. Cachos curtos, duas presilhas amarelas e suéter mostarda.">${esc(person.description)}</textarea></label>
+    <label>Traços do rosto e do cabelo <small>Opcional quando há foto</small><textarea data-person="${index}" data-field="description" rows="2" maxlength="320" placeholder="Ex. Cachos curtos, olhos castanhos e sardas.">${esc(person.description)}</textarea></label>
+    <label>Figurino da história <small>Opcional. Sem preferência, o estúdio desenha o traje para cada cena.</small><input data-person="${index}" data-field="wardrobe" maxlength="200" value="${esc(person.wardrobe)}" placeholder="Ex. Túnica de linho, colete de couro e botas numa vila de dragões."></label>
     <label>O que essa criança faz muito bem?<input data-person="${index}" data-field="trait" maxlength="130" value="${esc(person.trait)}" placeholder="Ex. Desenha mapas de todos os caminhos"></label>
-    <label>Adicionar referências <small>Até 2 por personagem. Rosto nítido, luz de frente e cabelo visível. Uma segunda foto pode mostrar outro ângulo.</small><input data-photos="${index}" type="file" accept="image/jpeg,image/png,image/webp" multiple ${person.photos.length===2?'disabled':''}></label>
+    <label>Adicionar referências <small>Até 2 por personagem. Prefira um recorte do rosto com o cabelo visível e boa luz. O roteiro define pose, expressão e roupa.</small><input data-photos="${index}" type="file" accept="image/jpeg,image/png,image/webp" multiple ${person.photos.length===2?'disabled':''}></label>
     <div class="reference-list">${person.photos.map((photo,p)=>`<div class="reference-item"><img src="${esc(photo.url)}" alt="Referência ${p+1} da personagem ${index+1}">
       <p>${photo.width} × ${photo.height}px · ${esc(photo.note)}</p>
+      <button type="button" class="text-link" data-action="crop-photo" data-person-index="${index}" data-photo-index="${p}">Recortar rosto</button>
       <button type="button" class="text-link" data-action="remove-photo" data-person-index="${index}" data-photo-index="${p}">Remover foto</button></div>`).join('')}</div>
     ${index?button('remove-person','Remover segunda personagem',{secondary:true}):''}
   </fieldset>`).join('')}
@@ -142,12 +160,14 @@ function references() {
 function storyPlan() {
   if (!draft.plan) return '';
   const plan=draft.plan;
+  const cover=typeof plan.cover==='object'?plan.cover:null;
   return `<div class="pilot-plan-head">
       <h3>${esc(plan.title)}</h3><p>${esc(plan.synopsis)}</p><p><strong>Direção visual</strong> · ${esc(plan.styleGuide)}</p>
       ${plan.cast.map(person=>`<p><strong>${esc(person.name)}</strong> · ${esc(person.role)}. ${esc(person.signature)}</p>`).join('')}
       ${draft.editorNotes.length?`<details><summary>Apontamentos da revisão da IA</summary><ul>${draft.editorNotes.map(entry=>`<li>${entry.page>0?'Página '+Number(entry.page)+' · ':''}${esc(entry.issue)}</li>`).join('')}</ul></details>`:''}
     </div>
-    <div class="pilot-plan">${plan.pages.map((page,index)=>`<details ${index===0?'open':''}><summary>${index+1}. <span data-heading="${index}">${esc(page.heading)}</span></summary>
+    <div class="pilot-plan">${cover?`<details><summary>Direção da capa</summary>
+      <div class="pilot-form">${fields.slice(2).map(([name,label,limit])=>`<label>${label}<textarea data-cover="${name}" rows="2" maxlength="${limit}">${esc(cover[name])}</textarea></label>`).join('')}</div></details>`:''}${plan.pages.map((page,index)=>`<details ${index===0?'open':''}><summary>${index+1}. <span data-heading="${index}">${esc(page.heading)}</span></summary>
       <div class="pilot-form">${fields.map(([name,label,limit])=>`<label>${label}<textarea data-scene="${index}" data-field="${name}" rows="${name==='body'?3:2}" maxlength="${limit}">${esc(page[name])}</textarea></label>`).join('')}</div>
       </details>`).join('')}</div>`;
 }
@@ -177,7 +197,7 @@ function story() {
     ${button('plan',draft.plan?'Atualizar só o roteiro':'Prévia de roteiro',{secondary:true,disabled:busy||connection!=='ready'})}
     ${button('back','Voltar ao elenco',{secondary:true,disabled:busy})}
   </div>
-  ${!finished()?'<p class="hint">Criar meu livro usa créditos para o roteiro, a capa e as páginas. Você pode revisar o resultado depois.</p>':''}`;
+  ${!finished()?'<p class="hint">A geração usa créditos, incluindo uma nova tentativa quando a conferência detectar um desvio importante.</p>':''}`;
 }
 
 function illustrations() {
@@ -198,7 +218,7 @@ function illustrations() {
     <p id="work-status" role="status">${esc(progressText||(finished()?'Livro pronto para folhear.':'A capa é usada como referência visual para as páginas.'))}</p></div>
     <nav class="filmstrip" aria-label="Capa e páginas">${thumbnails}</nav>
     <div class="work-preview">
-      <div class="work-image">${image?`<img src="${esc(image)}" alt="Ilustração de ${esc(title)}">`:
+      <div class="work-image">${image?`<img src="${esc(image)}" ${index<0?'data-composed-cover':''} alt="${index<0?esc(draft.plan?.title||title):'Ilustração de '+esc(title)}">`:
         `<div class="work-placeholder" data-working="${busy}"><span aria-hidden="true">✦</span><p>${busy?'Criando seu livro':esc(state)}</p></div>`}</div>
       <div class="work-detail"><h3>${esc(title)}</h3><p>${esc(state)}</p>
       ${page?`<details><summary>Ler esta página</summary><p>${esc(page.body)}</p></details>`:''}
@@ -246,11 +266,17 @@ function render() {
     ${button('next',step===3?'Folhear meu livro →':'Continuar →',{disabled:busy||(step===3&&!finished())})}
     </div>`:''}`;
   renderSummary();
+  const coverPreview=editor.querySelector('[data-composed-cover]');
+  if (coverPreview) coverWithTitle().then(url=>{ if(coverPreview.isConnected) coverPreview.src=url; }).catch(()=>{});
   if (busy) editor.querySelectorAll('input,textarea,select,button:not([data-action=select-image])').forEach(control=>{control.disabled=true;});
   if (step===4 && finished()) {
     const pages=draft.plan.pages.map((page,index)=>({title:page.heading,body:page.body,image:draft.images[index],alt:page.setting}));
-    mountReader(document.querySelector('#pilot-reader'),{title:draft.plan.title,coverArt:draft.images[-1],
-      spreads:Array.from({length:pages.length/2},(_,index)=>pages.slice(index*2,index*2+2))});
+    const host=document.querySelector('#pilot-reader');
+    const book={title:draft.plan.title,coverArt:draft.images[-1],
+      spreads:Array.from({length:pages.length/2},(_,index)=>pages.slice(index*2,index*2+2))};
+    coverWithTitle().then(url=>{
+      if(host.isConnected) mountReader(host,{...book,coverArt:url,coverTypeset:true});
+    }).catch(()=>{ if(host.isConnected) mountReader(host,book); });
   }
 }
 
@@ -305,8 +331,49 @@ async function compress(file) {
   } finally { bitmap.close(); }
 }
 
+function drawCrop() {
+  if (!cropping) return;
+  const image=cropping.image;
+  const options=new FormData(cropForm);
+  const side=Math.min(image.naturalWidth,image.naturalHeight)*100/Number(options.get('zoom'));
+  const x=(image.naturalWidth-side)*Number(options.get('x'))/100;
+  const y=(image.naturalHeight-side)*Number(options.get('y'))/100;
+  cropCanvas.getContext('2d').drawImage(image,x,y,side,side,0,0,cropCanvas.width,cropCanvas.height);
+  cropping.options={zoom:options.get('zoom'),x:options.get('x'),y:options.get('y')};
+}
+
+async function openCrop(person,index) {
+  const photo=person?.photos[index];
+  if (!photo || cropDialog.open) return;
+  try {
+    const image=new Image();
+    image.src=photo.original||photo.url;
+    await image.decode();
+    cropping={photo,image};
+    cropForm.reset();
+    for (const [name,value] of Object.entries(photo.crop||{})) cropForm.elements[name].value=value;
+    drawCrop();
+    cropDialog.showModal();
+  } catch { notice('Não foi possível abrir a referência.',true); }
+}
+
+cropForm.addEventListener('input',drawCrop);
+cropForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  if (!cropping) return;
+  const {photo,options}=cropping;
+  photo.original ||= photo.url;
+  photo.url=cropCanvas.toDataURL('image/jpeg',.94);
+  photo.crop=options;
+  photo.note='Recorte de rosto';
+  changeSource();
+  cropDialog.close();
+  render();
+});
+cropDialog.addEventListener('close',()=>{cropping=null;});
+
 function briefForAPI() {
-  return {...draft.brief,characters:draft.brief.characters.map(person=>({...person,photos:person.photos.map(photo=>photo.url)}))};
+  return {...draft.brief,characters:draft.brief.characters.map(({name,description,wardrobe,trait,photos})=>({name,description,wardrobe,trait,photos:photos.map(photo=>photo.url)}))};
 }
 
 function prerequisites() {
@@ -441,12 +508,16 @@ async function createCompleteBook() {
   }
 }
 
-function buildPrint() {
-  const entries=[{heading:draft.plan.title,body:'',image:draft.images[-1]},
-    ...draft.plan.pages.map((page,index)=>({...page,image:draft.images[index]}))];
-  printBook.innerHTML=entries.map(page=>`<article class="print-page ${page.body.length>410?'print-dense':''}"><img src="${esc(page.image)}" alt=""><h2>${esc(page.heading)}</h2><p>${esc(page.body)}</p></article>`).join('');
-  return Promise.all(Array.from(printBook.querySelectorAll('img'),image=>image.decode().catch(()=>{}))).then(()=>window.print());
+async function buildPrint() {
+  try {
+    const cover=await coverWithTitle();
+    printBook.innerHTML=`<article class="print-page print-cover"><img src="${esc(cover)}" alt="${esc(draft.plan.title)}"></article>`+
+      draft.plan.pages.map((page,index)=>`<article class="print-page ${page.body.length>410?'print-dense':''}"><img src="${esc(draft.images[index])}" alt=""><h2>${esc(page.heading)}</h2><p>${esc(page.body)}</p></article>`).join('');
+    await Promise.all(Array.from(printBook.querySelectorAll('img'),image=>image.decode()));
+    window.print();
+  } catch { notice('Não foi possível montar a capa do PDF. Tente novamente.',true); }
 }
+
 
 editor.addEventListener('input',event=>{
   const field=event.target;
@@ -459,6 +530,12 @@ editor.addEventListener('input',event=>{
   if (field.dataset.person!==undefined) {
     draft.brief.characters[Number(field.dataset.person)][field.dataset.field]=field.value;
     changeSource();
+  }
+  if (field.dataset.cover!==undefined && draft.plan && typeof draft.plan.cover==='object') {
+    draft.plan.cover[field.dataset.cover]=field.value;
+    if (draft.images[-1]) draft.stale[-1]=true;
+    draft.approved={};
+    schedule();
   }
   if (field.dataset.scene!==undefined) {
     const index=Number(field.dataset.scene);
@@ -548,6 +625,8 @@ document.addEventListener('click',async event=>{
   }
   if (action==='add-person') { draft.brief.characters.push(newPerson()); changeSource(); render(); }
   if (action==='remove-person') { draft.brief.characters.pop(); changeSource(); render(); }
+  if (action==='crop-photo') return openCrop(draft.brief.characters[Number(target.dataset.personIndex)],Number(target.dataset.photoIndex));
+  if (action==='crop-cancel') return cropDialog.close();
   if (action==='remove-photo') {
     draft.brief.characters[Number(target.dataset.personIndex)].photos.splice(Number(target.dataset.photoIndex),1);
     changeSource(); render();
