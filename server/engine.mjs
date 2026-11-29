@@ -211,9 +211,9 @@ export function createEngine(apiKey, request = fetch) {
         audio:{
           input:{
             transcription:{model:'gpt-4o-mini-transcribe',language:'pt'},
-            turn_detection:{type:'server_vad',prefix_padding_ms:300,silence_duration_ms:850,create_response:false,interrupt_response:false}
+            turn_detection:{type:'semantic_vad',eagerness:'low',create_response:false,interrupt_response:false}
           },
-          output:{voice:'marin'}
+          output:{voice:'cedar'}
         }
       }));
       const answer=await upstream('realtime/calls',{method:'POST',body:form},true);

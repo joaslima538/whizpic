@@ -196,11 +196,32 @@ body{background:#fbf8ff}
 .voice-entry{margin:0 0 13px}
 .voice-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-3px 0 6px}
 .voice-tools small{color:#594475}
-.interview{width:min(530px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(16px,4vw,28px);color:#281943;background:#fff;border:1px solid #e4d7f4;border-radius:20px}
-.interview::backdrop{background:#251839a8}
-.interview header{display:flex;align-items:start;justify-content:space-between;gap:8px}
-.interview h2{font-size:clamp(20px,5vw,27px);letter-spacing:-.04em}
-.interview-step{font-size:12px;font-weight:800;color:#6842bd}
+.interview{width:min(1260px,100% - 48px);min-height:100dvh;margin:0 auto;padding:22px 0 36px;color:#281943}
+.interview-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:18px;border-bottom:1px solid #e5d8f3}
+.interview-heading{padding:25px 0 18px}
+.interview h1{font-size:clamp(29px,5vw,54px);line-height:1.08;letter-spacing:-.045em}
+.interview h2{font-size:clamp(20px,4vw,27px);letter-spacing:-.035em}
+.interview-layout{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:18px;align-items:start}
+.interview-companion,.interview-workspace{border:1px solid #e5d8f3;border-radius:24px;padding:clamp(14px,2vw,24px);min-width:0}
+.interview-companion{background:radial-gradient(ellipse at 50% 18%,#eee0ff 0,#f6eeff 49%,#fbf8ff 100%);position:sticky;top:12px}
+.interview-workspace{background:#fff}
+.interview[data-stage="book"] .interview-workspace{padding:0}
+.interview[data-stage="book"] #editor{border:0;max-height:none;overflow:visible}
+.interview[data-stage="book"] .interview-question p{margin:0}
+.interview-privacy{margin:10px 0 0}
+.interview-upload img{width:68px;height:68px;object-fit:cover;border-radius:12px}
+.interview-upload input{font-size:13px}
+.interview .voice-orb{width:clamp(82px,10vw,128px);margin:6px 0}
+body > .pilot-top[hidden],body > #main[hidden],body > .skip[hidden]{display:none!important}
+@media(max-width:760px){
+  .interview{width:calc(100% - 24px);padding-top:11px}
+  .interview-heading{padding:16px 0}
+  .interview-layout{grid-template-columns:1fr;gap:10px}
+  .interview-companion{position:static}
+  .interview .interview-voice{margin:4px 0}
+  .interview .voice-orb{width:68px}
+}
+.interview-step{font-size:13px;font-weight:800;color:#6842bd;margin:0 0 5px}
 .interview-question{border-radius:14px;background:#f1e8fc;padding:14px;margin:15px 0}
 .interview-question p{margin:0 0 7px;line-height:1.45}
 .interview form{display:grid;gap:10px}

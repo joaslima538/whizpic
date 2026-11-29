@@ -316,6 +316,44 @@ function renderSummary() {
     ${button('reset','Limpar rascunho',{secondary:true,disabled:busy||Boolean(draft.pending)})}`;
 }
 
+let interview;
+let creationError='';
+const editorHome=document.createComment('Local do editor no estúdio');
+const messageHome=document.createComment('Local dos avisos do estúdio');
+editor.before(editorHome);
+message.before(messageHome);
+
+function narrateCreation() {
+  if (!interview) return;
+  const title=draft.plan?.title;
+  const index=draft.assemblyPage ?? -1;
+  if (creationError) return interview.update('error:'+creationError,'A criação pausou. '+creationError);
+  if (finished() && draft.step===4) return interview.update('done','O livro está pronto! Agora vocês já podem folhear a história e baixar o PDF.');
+  if (!title || draft.sourceDirty || draft.replacePlan) {
+    return interview.update('plan','Vou transformar a ideia que combinamos em uma história e planejar o que vai aparecer nas ilustrações.');
+  }
+  if (index<0) {
+    if (validCover() && !busy) return interview.update('cover-ready','A capa está pronta. Dê uma olhada e, se gostar, aprove para abrir a primeira página.');
+    const cover=draft.plan.cover;
+    const scene=typeof cover==='object'?(cover.action || cover.setting):cover;
+    return interview.update('cover','Estou criando a capa de '+title+'. A ideia para a imagem é: '+briefScene(scene));
+  }
+  const page=draft.plan.pages[index];
+  if (page) {
+    const number=index+1;
+    const ready=draft.images[index] && !draft.stale[index];
+    return interview.update('page-'+index+(ready?'-ready':''),ready
+      ? `A página ${number} está pronta. Aqui está a cena que acabamos de ilustrar.`
+      : `Virei para a página ${number}, ${page.heading}. Agora estou ilustrando esta ação: ${briefScene(page.action || page.setting)}`);
+  }
+}
+
+function briefScene(text) {
+  if (!text?.trim()) return 'a cena principal da aventura.';
+  const first=text.trim().split(/(?<=[.!?])\s/)[0];
+  return first.length<=155?first:first.slice(0,155).replace(/\s+\S*$/,'')+'…';
+}
+
 function render() {
   const step=draft.step;
   const [title,description]=sections[step];
@@ -339,6 +377,7 @@ function render() {
     });
   }
   if (busy) editor.querySelectorAll('input,textarea,select,button:not([data-action=select-image])').forEach(control=>{control.disabled=true;});
+  narrateCreation();
   if (step===4 && finished()) {
     const pages=draft.plan.pages.map((page,index)=>({title:page.heading,body:page.body,image:draft.images[index],alt:page.setting}));
     const host=document.querySelector('#pilot-reader');
@@ -555,13 +594,15 @@ async function run(type,index,feedback='') {
 async function operation(task) {
   if (busy) return;
   busy=true;
+  creationError='';
   render();
   notice(draft.step===3?'':'Enviando para a IA…',false,true);
   try {
     await task();
     notice(draft.assembly && validCover() && !draft.approved[-1] ? '' : 'Etapa concluída.');
   } catch(error) {
-    notice(error instanceof Error ? error.message : 'Não foi possível concluir a etapa.',true);
+    creationError=error instanceof Error ? error.message : 'Não foi possível concluir a etapa.';
+    notice(creationError,true);
   } finally {
     busy=false;
     progressText='';
@@ -719,7 +760,14 @@ document.addEventListener('click',async event=>{
   if (busy && action!=='select-image') return;
   const index=Number(target.dataset.index);
   if (action==='interview') {
-    return openInterview({brief:draft.brief,request:voiceRequest,compress,escape:esc,apply(brief,create) {
+    interview=openInterview({brief:draft.brief,request:voiceRequest,compress,escape:esc,
+      mount(slot) { slot.append(editor,message); },
+      onClose() {
+        editorHome.after(editor);
+        messageHome.after(message);
+        interview=undefined;
+      },
+      apply(brief,create,mountBook) {
       if (draft.pending) {
         notice('Retome a tarefa pendente antes de trocar o briefing.',true);
         return false;
@@ -727,10 +775,14 @@ document.addEventListener('click',async event=>{
       if (create && Object.keys(draft.images).length && !confirm('Criar com este briefing usará créditos e substituirá as imagens após o novo roteiro. Continuar?')) return false;
       draft.brief={...draft.brief,...brief,characters:brief.characters.map(person=>({...newPerson(),...person}))};
       changeSource();
-      if (create) operation(createCompleteBook);
+      if (create) {
+        mountBook();
+        operation(createCompleteBook);
+      }
       else setStep(2);
       return true;
     }});
+    return;
   }
   if (action==='select-image') {
     selectedImage=index;

@@ -197,7 +197,7 @@ test('a gravação usa transcrição em português e valida o formato',async()=>
   await assert.rejects(engine.audio({mime:'image/png',data:'c2FtcGxl'},()=>{}),/formato/);
 });
 
-test('a sessão Realtime faz a troca de SDP no servidor com a voz marin e VAD',async()=>{
+test('a sessão Realtime faz a troca de SDP no servidor com a voz cedar e VAD',async()=>{
   const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n';
   const answer='v=0\r\ns=mock\r\n';
   const engine=createEngine('test-key',async (url,options)=>{
@@ -206,9 +206,11 @@ test('a sessão Realtime faz a troca de SDP no servidor com a voz marin e VAD',a
     assert.equal(options.body.get('sdp'),offer);
     const session=JSON.parse(options.body.get('session'));
     assert.equal(session.type,'realtime');
-    assert.equal(session.audio.output.voice,'marin');
+    assert.equal(session.audio.output.voice,'cedar');
     assert.equal(session.audio.input.transcription.language,'pt');
     assert.equal(session.audio.input.turn_detection.create_response,false);
+    assert.equal(session.audio.input.turn_detection.type,'semantic_vad');
+    assert.equal(session.audio.input.turn_detection.eagerness,'low');
     return new Response(answer);
   });
   assert.deepEqual(await engine.realtime({sdp:offer}),{sdp:answer});

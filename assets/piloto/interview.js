@@ -1,8 +1,8 @@
 import {dictation} from './voice.js';
 import {connectVoice} from './realtime-voice.js';
 
-export function openInterview({brief,request,compress,escape,apply}) {
-  const dialog=document.createElement('dialog');
+export function openInterview({brief,request,compress,escape,apply,mount,onClose}) {
+  const dialog=document.createElement('main');
   dialog.className='interview';
   dialog.setAttribute('aria-labelledby','interview-title');
   const existing=new Map(brief.characters.filter(person=>person.name).map(person=>[person.name.toLowerCase(),person]));
@@ -17,8 +17,14 @@ export function openInterview({brief,request,compress,escape,apply}) {
   let session;
   let voiceState='idle';
   let voiceError='';
+  let reconnectTimer;
+  let reconnected=false;
   let muted=false;
   let waiting=false;
+  let open=true;
+  let lastUpdate;
+  const previousFocus=document.activeElement;
+  const studio=[...document.querySelectorAll('body > .pilot-top, body > #main, body > .skip')];
   const statuses={
     idle:'Voz em tempo real',connecting:'Conectando à OpenAI…',listening:'Estou ouvindo',
     hearing:'Ouvindo sua resposta…',thinking:'Preparando a resposta…',speaking:'Assistente falando',
@@ -40,6 +46,7 @@ export function openInterview({brief,request,compress,escape,apply}) {
   }
 
   function stopVoice(message='') {
+    clearTimeout(reconnectTimer);
     session?.abort();
     session=undefined;
     voice?.close();
@@ -49,14 +56,25 @@ export function openInterview({brief,request,compress,escape,apply}) {
     showVoice('idle');
   }
 
+  function handleDisconnect(message) {
+    if (!open) return;
+    const wasMuted=muted;
+    stopVoice(message);
+    muted=wasMuted;
+    if (reconnected) return;
+    reconnected=true;
+    showVoice('connecting');
+    reconnectTimer=setTimeout(startVoice,900);
+  }
+
   async function startVoice() {
     const controller=new AbortController();
     session=controller;
     voiceError='';
     showVoice('connecting');
     try {
-      voice=await connectVoice({
-        request,signal:controller.signal,state:showVoice,failure:stopVoice,
+      const connected=await connectVoice({
+        request,signal:controller.signal,state:showVoice,failure:handleDisconnect,
         transcript(text) {
           if (waiting || stage!=='question') return;
           const field=dialog.querySelector('[data-answer]');
@@ -65,7 +83,8 @@ export function openInterview({brief,request,compress,escape,apply}) {
         }
       });
       if (controller.signal.aborted) return;
-      voice.say(reply,stage==='question' && !waiting);
+      voice=connected;
+      voice.say(reply,stage==='question' && !waiting && !muted);
       showVoice(voiceState);
     } catch(error) {
       if (controller.signal.aborted) return;
@@ -86,11 +105,15 @@ export function openInterview({brief,request,compress,escape,apply}) {
   const hasPhotos=()=>people().some(name=>photoList(name).length);
   const fieldHTML=()=>people().map((name,index)=>`<label class="interview-upload">Fotos de ${escape(name)}
     <input type="file" data-upload="${index}" accept="image/jpeg,image/png,image/webp" multiple>
+    ${photoList(name).map((photo,index)=>`<img src="${escape(photo.url)}" alt="Referência ${index+1} de ${escape(name)}">`).join('')}
     <small>${photoList(name).length} de 2 fotos adicionadas. Escolha novos arquivos para trocar.</small>
     ${photoList(name).length?`<button type="button" class="text-link" data-remove="${index}">Remover referências</button>`:''}</label>`).join('');
   function render() {
-    dialog.innerHTML=`<header><div><p class="interview-step">${stage==='photos'?'Referências':stage==='review'?'Revisão':'Conversa'}</p>
-      <h2 id="interview-title">Conte sua história por voz</h2></div><button class="btn small secondary" type="button" data-close>Fechar</button></header>
+    dialog.dataset.stage=stage;
+    dialog.innerHTML=`<header class="interview-header"><a class="brand" href="../../"><span class="brand-icon" aria-hidden="true">✦</span>Whiz<span>Pic</span></a><button class="btn small secondary" type="button" data-close>Voltar ao estúdio</button></header>
+      <div class="interview-heading"><p class="interview-step">${stage==='photos'?'Referências':stage==='review'?'Revisão':stage==='book'?'Livro em criação':'Conversa'}</p>
+      <h1 id="interview-title" tabindex="-1">${stage==='book'?'Seu livro ganhando vida':'Vamos criar uma história?'}</h1></div>
+      <div class="interview-layout"><aside class="interview-companion">
       <section class="interview-voice" aria-label="Conversa em tempo real">
         <span class="voice-orb" aria-hidden="true"></span>
         <strong data-live-status role="status"></strong>
@@ -102,17 +125,17 @@ export function openInterview({brief,request,compress,escape,apply}) {
         <small data-voice-failure role="status"></small>
       </section>
       <div class="interview-question" aria-live="polite"><p>${escape(reply)}</p></div>
-      <form>
-        ${stage==='question'?'<label>Sua resposta<textarea rows="3" maxlength="2400" required data-answer></textarea></label>':
-          stage==='photos'?`${fieldHTML()}<label class="inline-check"><input type="checkbox" data-consent ${consent?'checked':''}> Sou responsável ou tenho autorização para usar essas fotos na geração.</label>`:
-          `<label>Título <input maxlength="90" name="title" value="${escape(details.title)}" placeholder="A IA pode sugerir um"></label>
+      <p class="hint interview-privacy">Ao ativar a voz, o microfone envia áudio à OpenAI. Você pode silenciá-lo a qualquer momento.</p>
+      </aside><section class="interview-workspace">${stage==='book'?'<div data-interview-book></div>':`<form>
+        ${stage==='question'?'<h2>Sua resposta</h2><label>Se preferir, responda por escrito<textarea rows="3" maxlength="2400" required data-answer></textarea></label>':
+          stage==='photos'?`<h2>Adicione as fotos que quiser usar</h2>${fieldHTML()}<label class="inline-check"><input type="checkbox" data-consent ${consent?'checked':''}> Sou responsável ou tenho autorização para usar essas fotos na geração.</label>`:
+          `<h2>Confira a ideia do livro</h2><label>Título <input maxlength="90" name="title" value="${escape(details.title)}" placeholder="A IA pode sugerir um"></label>
           <p><strong>${escape(people().join(' e '))}</strong> · ${details.age} anos</p>
           <label>Ideia da história<textarea name="premise" rows="5" required minlength="50" maxlength="2400">${escape(details.premise)}</textarea></label>`}
         <p class="hint" data-voice-error role="status"></p>
         <div class="pilot-actions"><button class="btn small" type="submit">${stage==='question'?'Enviar resposta':stage==='photos'?'Continuar conversa':'Usar este briefing'}</button>
         ${stage==='review'?'<button type="button" class="btn small secondary" data-create>Criar livro agora</button>':''}</div>
-      </form>
-      <p class="hint">Na conversa por voz, o microfone envia áudio à OpenAI e detecta quando você termina de falar. Você pode silenciar, encerrar ou responder por escrito.</p>`;
+      </form>`}</section></div>`;
     const field=dialog.querySelector('textarea');
     if (field) field.closest('label').after(dictation(field,request));
     showVoice(voiceState);
@@ -132,7 +155,7 @@ export function openInterview({brief,request,compress,escape,apply}) {
     errorNode.textContent='Preparando a próxima pergunta…';
     try {
       const response=await request('interview',{answer,phase,context:JSON.stringify({details,question:reply,photos:hasPhotos()})});
-      if (!dialog.open) return;
+      if (!open) return;
       const {reply:message,next:destination,...fields}=response;
       details=fields;
       reply=message;
@@ -161,11 +184,17 @@ export function openInterview({brief,request,compress,escape,apply}) {
       title:fields.get('title').trim(),premise:fields.get('premise').trim(),readingAge:age,audience:age<=5?'2–5':'6–10',
       object:details.object,habit:details.habit,message:details.message,characters,consent
     };
-    if (apply(nextBrief,create)) dialog.close();
+    if (apply(nextBrief,create,()=>{
+      stage='book';
+      voice?.pause();
+      render();
+      mount(dialog.querySelector('[data-interview-book]'));
+      dialog.querySelector('h1').focus();
+    }) && !create) close();
   }
 
   function recording(form) {
-    if (!form.querySelector('.voice-tools[data-active]')) return false;
+    if (!form?.querySelector('.voice-tools[data-active]')) return false;
     form.querySelector('[data-voice-error]').textContent='Termine a gravação e aguarde a transcrição.';
     return true;
   }
@@ -203,7 +232,7 @@ export function openInterview({brief,request,compress,escape,apply}) {
     try {
       photos.set(name.toLowerCase(),await Promise.all(Array.from(field.files,compress)));
       consent=false;
-      if (dialog.open) render();
+      if (open) render();
     } catch(error) {
       status.textContent=error.message;
       controls.forEach(control=>control.disabled=false);
@@ -212,8 +241,11 @@ export function openInterview({brief,request,compress,escape,apply}) {
   dialog.addEventListener('click',event=>{
     const target=event.target.closest('button');
     if (!target) return;
-    if (target.matches('[data-close]')) dialog.close();
-    if (target.matches('[data-voice-start]') && !session && !recording(dialog.querySelector('form'))) startVoice();
+    if (target.matches('[data-close]')) close();
+    if (target.matches('[data-voice-start]') && !session && !recording(dialog.querySelector('form'))) {
+      reconnected=false;
+      startVoice();
+    }
     if (target.matches('[data-voice-end]')) stopVoice();
     if (target.matches('[data-voice-mute]')) {
       muted=!muted;
@@ -226,12 +258,28 @@ export function openInterview({brief,request,compress,escape,apply}) {
       render();
     }
   });
-  dialog.addEventListener('close',()=>{
+  function close() {
+    open=false;
     dialog.querySelectorAll('.voice-tools').forEach(row=>row.dispatchEvent(new Event('stop-dictation')));
     stopVoice();
+    onClose();
     dialog.remove();
-  });
+    studio.forEach(node=>{node.hidden=false;});
+    if (previousFocus?.isConnected) previousFocus.focus();
+  }
+
   render();
+  studio.forEach(node=>{node.hidden=true;});
   document.body.append(dialog);
-  dialog.showModal();
+  dialog.querySelector('h1').focus();
+  window.scrollTo(0,0);
+  return {
+    update(key,text) {
+      if (stage!=='book' || lastUpdate===key) return;
+      lastUpdate=key;
+      reply=text;
+      dialog.querySelector('.interview-question p').textContent=text;
+      voice?.say(text,false);
+    }
+  };
 }
