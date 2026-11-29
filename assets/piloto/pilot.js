@@ -1,11 +1,13 @@
 import {mountReader} from '../../reader.js';
 import {composeCover} from './cover.js';
+import {bookPDF} from './book-pdf.js';
+import {dictation} from './voice.js';
+import {openInterview} from './interview.js';
 
 const editor = document.querySelector('#editor');
 const stepsNode = document.querySelector('#steps');
 const summary = document.querySelector('#summary');
 const message = document.querySelector('#message');
-const printBook = document.querySelector('#print-book');
 const cropDialog=document.querySelector('#crop-dialog');
 const cropForm=document.querySelector('#crop-form');
 const cropCanvas=document.querySelector('#crop-preview');
@@ -130,6 +132,7 @@ function basic() {
     ${choices('style',[['realista','Fotorealista','Luz e expressões naturais','../natal/page-2.webp'],
       ['ilustrado','Guache','Pinceladas e cores vivas','../forest.webp']],b.style,true)}</fieldset>
     <div class="pilot-grid">
+      ${select('readingAge','Idade de leitura',b.readingAge??'',[['','Usar faixa etária'],...Array.from({length:9},(_,index)=>[index+2,`${index+2} anos`])])}
       ${select('audience','Para quem é o livro?',b.audience,[['2–5','2 a 5 anos'],['6–10','6 a 10 anos']])}
       ${select('count','Tamanho do livro',b.count,[[4,'4 páginas + capa'],[6,'6 páginas + capa']])}
     </div>
@@ -294,7 +297,7 @@ function finalBook() {
   const approved=approvedBook();
   const issues=indices().filter(index=>draft.reviews[index]?.length).length;
   return `<div class="pilot-review" id="pilot-reader"></div>
-    <div class="pilot-actions">${button('print','Salvar PDF da prévia')}
+    <div class="pilot-actions">${button('print','Baixar livro em PDF')}
     ${approved?'':button('approve-all','Aprovar livro',{secondary:true})}
     ${button('back','Revisar cenas',{secondary:true})}</div>
     <details class="creative-details magic-adjust"><summary>Gerar uma nova versão</summary>
@@ -318,7 +321,9 @@ function render() {
   const [title,description]=sections[step];
   stepsNode.innerHTML=labels.map(([label,icon],index)=>`<li><button type="button" data-action="step" data-step="${index}" ${index===step?'aria-current="step"':''} ${busy||index>maxStep()?'disabled':''}><span aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icon}</svg></span>${label}</button></li>`).join('');
   const pending=draft.pending&&!busy?'<div class="pilot-actions">'+button('resume','Retomar tarefa pendente',{disabled:connection!=='ready'})+'</div>':'';
+  editor.querySelectorAll('.voice-tools').forEach(row=>row.dispatchEvent(new Event('stop-dictation')));
   editor.innerHTML=`<h2 id="step-title" tabindex="-1">${title}</h2><p class="pilot-lead">${description}</p>
+    ${[0,2].includes(step)?`<div class="voice-entry">${button('interview','Criar com a assistente de voz',{secondary:true,disabled:busy||connection!=='ready'})}</div>`:''}
     ${[basic,references,story,illustrations,finalBook][step]()}
     ${pending}
     ${step!==2&&step<4&&!(step===3&&draft.assembly)?`<div class="pilot-actions">${step?button('back','← Voltar',{secondary:true,disabled:busy}):''}
@@ -328,6 +333,11 @@ function render() {
   const coverPreview=editor.querySelector('[data-composed-cover]');
   animateWriting();
   if (coverPreview) coverWithTitle().then(url=>{ if(coverPreview.isConnected) coverPreview.src=url; }).catch(()=>{});
+  if (!busy && connection==='ready') {
+    editor.querySelectorAll('textarea,input[data-brief=object],input[data-brief=habit],input[data-brief=message]').forEach(field=>{
+      field.closest('label')?.after(dictation(field,voiceRequest));
+    });
+  }
   if (busy) editor.querySelectorAll('input,textarea,select,button:not([data-action=select-image])').forEach(control=>{control.disabled=true;});
   if (step===4 && finished()) {
     const pages=draft.plan.pages.map((page,index)=>({title:page.heading,body:page.body,image:draft.images[index],alt:page.setting}));
@@ -453,6 +463,21 @@ async function api(path,options={}) {
     throw Object.assign(new Error(payload.error||'Não foi possível acessar o motor.'),{status:response.status});
   }
   return payload;
+}
+
+async function voiceRequest(type,body) {
+  const {id}=await api(type,{method:'POST',body:JSON.stringify(body)});
+  const path='jobs/'+id;
+  for (let attempt=0;attempt<240;attempt++) {
+    const job=await api(path);
+    if (job.state!=='running') {
+      await api(path,{method:'DELETE'}).catch(()=>{});
+      if (job.state==='done') return job.result;
+      throw new Error(job.error||'Não foi possível concluir esta etapa de voz.');
+    }
+    await new Promise(resolve=>setTimeout(resolve,1000));
+  }
+  throw new Error('A etapa de voz demorou demais. Tente novamente ou digite.');
 }
 
 async function applyResult(pending,result) {
@@ -595,22 +620,38 @@ async function createCompleteBook() {
   }
 }
 
-async function buildPrint() {
+async function downloadBook(button) {
+  button.disabled=true;
+  button.textContent='Montando o PDF…';
   try {
-    const cover=await coverWithTitle();
-    printBook.innerHTML=`<article class="print-page print-cover"><img src="${esc(cover)}" alt="${esc(draft.plan.title)}"></article>`+
-      draft.plan.pages.map((page,index)=>`<article class="print-page ${page.body.length>410?'print-dense':''}"><img src="${esc(draft.images[index])}" alt=""><h2>${esc(page.heading)}</h2><p>${esc(page.body)}</p></article>`).join('');
-    await Promise.all(Array.from(printBook.querySelectorAll('img'),image=>image.decode()));
-    window.print();
-  } catch { notice('Não foi possível montar a capa do PDF. Tente novamente.',true); }
+    const file=await bookPDF(draft.plan,draft.images);
+    const url=URL.createObjectURL(file);
+    const link=document.createElement('a');
+    link.href=url;
+    link.download=draft.plan.title.replace(/[<>:"/\\|?*]/g,'-')+'.pdf';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  } catch {
+    notice('Não foi possível montar o PDF. Tente novamente.',true);
+  } finally {
+    button.disabled=false;
+    button.textContent='Baixar livro em PDF';
+  }
 }
-
 
 editor.addEventListener('input',event=>{
   const field=event.target;
   if (field.dataset.brief!==undefined) {
     const name=field.dataset.brief;
     draft.brief[name]=field.type==='checkbox'?field.checked:name==='count'?Number(field.value):field.value;
+    if (name==='readingAge' && field.value) {
+      draft.brief.audience=Number(field.value)<=5?'2–5':'6–10';
+      editor.querySelector('[data-brief=audience]').value=draft.brief.audience;
+    }
+    if (name==='audience' && draft.brief.readingAge && (Number(draft.brief.readingAge)<=5?'2–5':'6–10')!==field.value) {
+      draft.brief.readingAge='';
+      editor.querySelector('[data-brief=readingAge]').value='';
+    }
     changeSource();
     renderSummaryUnlessTyping();
   }
@@ -675,6 +716,20 @@ document.addEventListener('click',async event=>{
   const {action}=target.dataset;
   if (busy && action!=='select-image') return;
   const index=Number(target.dataset.index);
+  if (action==='interview') {
+    return openInterview({brief:draft.brief,request:voiceRequest,compress,escape:esc,apply(brief,create) {
+      if (draft.pending) {
+        notice('Retome a tarefa pendente antes de trocar o briefing.',true);
+        return false;
+      }
+      if (create && Object.keys(draft.images).length && !confirm('Criar com este briefing usará créditos e substituirá as imagens após o novo roteiro. Continuar?')) return false;
+      draft.brief={...draft.brief,...brief,characters:brief.characters.map(person=>({...newPerson(),...person}))};
+      changeSource();
+      if (create) operation(createCompleteBook);
+      else setStep(2);
+      return true;
+    }});
+  }
   if (action==='select-image') {
     selectedImage=index;
     render();
@@ -753,7 +808,7 @@ document.addEventListener('click',async event=>{
     draft.approved[index]=!draft.approved[index]; await persist(); render();
   }
   if (action==='resume') return operation(draft.auto?createCompleteBook:polling);
-  if (action==='print') return buildPrint();
+  if (action==='print') return downloadBook(target);
 });
 
 try { draft=await load()||draft; } catch { notice('O navegador não conseguiu recuperar o rascunho.',true); }

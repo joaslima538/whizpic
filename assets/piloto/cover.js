@@ -1,4 +1,4 @@
-function linesFor(ctx, title, width) {
+export function linesFor(ctx, title, width) {
   const lines=[];
   let line='';
   for (const word of title.split(/\s+/)) {
@@ -17,14 +17,14 @@ export async function composeCover(source, title) {
 
   const canvas=document.createElement('canvas');
   const width=1024;
-  const height=1536;
+  const height=1024;
   canvas.width=width;
   canvas.height=height;
   const ctx=canvas.getContext('2d');
   const scale=Math.max(width/art.naturalWidth,height/art.naturalHeight);
   const artWidth=art.naturalWidth*scale;
   const artHeight=art.naturalHeight*scale;
-  ctx.drawImage(art,(width-artWidth)/2,(height-artHeight)*.38,artWidth,artHeight);
+  ctx.drawImage(art,(width-artWidth)/2,(height-artHeight)*.25,artWidth,artHeight);
 
   const shade=ctx.createLinearGradient(0,0,0,height*.37);
   shade.addColorStop(0,'rgba(13,10,27,.87)');
@@ -49,8 +49,27 @@ export async function composeCover(source, title) {
     ctx.quadraticCurveTo(13,17,49,0);
     ctx.moveTo(0,25);
     ctx.quadraticCurveTo(8,7,26,0);
+    ctx.moveTo(7,70);
+    ctx.bezierCurveTo(9,35,28,16,57,12);
+    ctx.bezierCurveTo(74,9,80,18,72,23);
+    ctx.quadraticCurveTo(66,27,62,22);
+    ctx.moveTo(27,43);
+    ctx.quadraticCurveTo(45,39,50,28);
+    ctx.quadraticCurveTo(35,31,27,43);
+    ctx.moveTo(36,20);
+    ctx.quadraticCurveTo(45,9,56,4);
     ctx.stroke();
     ctx.restore();
+  }
+  for (const y of [55,height-55]) {
+    ctx.beginPath();
+    ctx.moveTo(width/2-13,y);
+    ctx.lineTo(width/2,y-7);
+    ctx.lineTo(width/2+13,y);
+    ctx.lineTo(width/2,y+7);
+    ctx.closePath();
+    ctx.fillStyle='#f5d899';
+    ctx.fill();
   }
   ctx.globalAlpha=1;
   ctx.textAlign='center';
@@ -67,8 +86,8 @@ export async function composeCover(source, title) {
   let lines;
   do {
     ctx.font=`bold ${size}px Georgia, serif`;
-    lines=linesFor(ctx,name,width*.82);
-    if (lines.length<=3 && lines.every(line=>ctx.measureText(line).width<=width*.82)) break;
+    lines=linesFor(ctx,name,width*.79);
+    if (lines.length<=3 && lines.every(line=>ctx.measureText(line).width<=width*.79)) break;
     size-=3;
   } while (size>20);
   ctx.font=`bold ${size}px Georgia, serif`;
@@ -81,6 +100,24 @@ export async function composeCover(source, title) {
   ctx.shadowBlur=8;
   const step=size*1.05;
   const y=132+size;
-  lines.forEach((line,index)=>ctx.fillText(line,width/2,y+index*step,width*.82));
+  ctx.lineWidth=2;
+  ctx.strokeStyle='#402520';
+  lines.forEach((line,index)=>{
+    const baseline=y+index*step;
+    ctx.strokeText(line,width/2,baseline+1,width*.79);
+    ctx.fillText(line,width/2,baseline,width*.79);
+  });
+  ctx.shadowBlur=0;
+  const ornament=y+(lines.length-1)*step+28;
+  ctx.strokeStyle='#edc787';
+  ctx.lineWidth=1.4;
+  for (const sign of [-1,1]) {
+    ctx.beginPath();
+    ctx.moveTo(width/2+sign*10,ornament);
+    ctx.quadraticCurveTo(width/2+sign*68,ornament+11,width/2+sign*105,ornament-6);
+    ctx.stroke();
+  }
+  ctx.font='22px Georgia, serif';
+  ctx.fillText('✦',width/2,ornament+7);
   return canvas.toDataURL('image/jpeg',.93);
 }

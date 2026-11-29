@@ -74,7 +74,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       }
       return json(res,200,{state:job.state,stage:job.stage,result:job.result,error:job.error});
     }
-    const operation = path === '/api/pilot/plan' ? 'plan' : path === '/api/pilot/illustration' ? 'illustration' : '';
+    const operation = /^\/api\/pilot\/(plan|illustration|audio|interview)$/.exec(path)?.[1];
     if (!operation || req.method !== 'POST') return json(res,404,{error:'Etapa não encontrada.'});
     expire();
     if (running >= 2 || jobs.size >= 32) throw new PilotError('O piloto está ocupado. Aguarde um momento e tente novamente.',429);

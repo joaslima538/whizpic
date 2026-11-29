@@ -166,3 +166,33 @@ test('roteiro com contagem incorreta é refeito e uma revisão inválida conserv
   assert.deepEqual(result.plan.cast.map(person=>person.name),['Lia','Davi']);
   assert.deepEqual(result.editorNotes,[{page:2,issue:'Mostrar o mapa.'}]);
 });
+
+test('a idade exata orienta escrita e revisão sem quebrar briefings antigos',async()=>{
+  assert.equal(validateBrief(brief).readingAge,null);
+  assert.throws(()=>validateBrief({...brief,readingAge:5}),/idade de leitura/);
+  const engine=createEngine('test-key',async (url,options)=>{
+    const request=JSON.parse(options.body);
+    const input=JSON.parse(request.input[0].content[0].text);
+    if (request.text.format.name==='whizpic_review') {
+      assert.equal(input.brief.readingAge,5);
+      assert.match(request.instructions,/palavras difíceis/);
+      return structured({accepted:true,issues:[]});
+    }
+    assert.equal(input.readingAge,5);
+    assert.match(request.instructions,/voz alta/);
+    return structured(plan);
+  });
+  await engine.plan({...brief,audience:'2–5',readingAge:'5'},()=>{});
+});
+
+test('a gravação usa transcrição em português e valida o formato',async()=>{
+  const engine=createEngine('test-key',async (url,options)=>{
+    assert.match(url,/\/audio\/transcriptions$/);
+    assert.equal(options.body.get('language'),'pt');
+    assert.equal(options.body.get('file').name,'fala.webm');
+    assert.equal(await options.body.get('file').text(),'sample');
+    return Response.json({text:'  Perto do rio.  '});
+  });
+  assert.deepEqual(await engine.audio({mime:'audio/webm',data:'c2FtcGxl'},()=>{}),{text:'Perto do rio.'});
+  await assert.rejects(engine.audio({mime:'image/png',data:'c2FtcGxl'},()=>{}),/formato/);
+});
