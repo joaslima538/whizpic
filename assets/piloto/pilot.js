@@ -34,7 +34,7 @@ const newPerson = () => ({name:'',description:'',wardrobe:'',trait:'',photos:[]}
 const emptyDraft = () => ({
   step:0,brief:{title:'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:'realista',count:4,
     premise:'',object:'',habit:'',message:'',consent:false,characters:[newPerson()]},
-  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false
+  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false,assembly:false,assemblyPage:-1
 });
 let draft = emptyDraft();
 let busy = false;
@@ -46,6 +46,8 @@ let noticeTimer;
 let selectedImage=-1;
 let progressText='';
 let composedCover;
+let writtenPage;
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
 
 const database = new Promise((resolve,reject) => {
   const request = indexedDB.open('whizpic-pilot',1);
@@ -100,9 +102,9 @@ const maxStep = () => finished() ? 4 : draft.auto || (draft.plan && !draft.sourc
 const hasPhoto = () => draft.brief.characters.some(person=>person.photos.length>0);
 
 const themes = [
-  ['Aventura','Um caminho por descobrir','../dino.webp'],['Fantasia','Um mundo encantado','../castle.webp'],
-  ['Natal','Uma noite cheia de luz','../natal/cover.webp'],['Mistério','Siga uma pista','../farol/cover.webp'],
-  ['Cotidiano','⌂'],['Natureza','❋'],['Educativo','✎']
+  ['Aventura','Dragões e travessias','universos/aventura.webp'],['Fantasia','Um mundo encantado','universos/fantasia.webp'],
+  ['Natal','Uma noite cheia de luz','universos/natal.webp'],['Mistério','Siga uma pista','universos/misterio.webp'],
+  ['Cotidiano','⌂'],['Natureza','❋'],['Educativo','✎'],['Vikings','◇']
 ];
 const choices=(field, values, current, visuals=false)=>`<div class="creative-choices ${visuals?'visual-choices':''}">${values.map(([value,label,description,art])=>
   `<button type="button" data-action="choice" data-choice-field="${field}" data-value="${esc(value)}" aria-pressed="${String(value)===String(current)}">
@@ -200,7 +202,62 @@ function story() {
   ${!finished()?'<p class="hint">A geração usa créditos, incluindo uma nova tentativa quando a conferência detectar um desvio importante.</p>':''}`;
 }
 
+function magicBook() {
+  const index=draft.assemblyPage??-1;
+  const page=index>=0?draft.plan?.pages[index]:null;
+  const image=page?draft.images[index]:validCover()?draft.images[-1]:null;
+  const awaiting=validCover()&&!draft.approved[-1]&&!busy;
+  const count=indices().filter(i=>draft.images[i]&&!draft.stale[i]).length;
+  const total=draft.brief.count+1;
+  const review=draft.reviews[-1];
+  const caption=page?`Página ${index+1} de ${draft.brief.count}`:'Capa';
+  const title=draft.plan?.title || draft.brief.title || 'Uma história WhizPic';
+  let status='O roteiro e a capa são preparados juntos.';
+  if (awaiting) status='Aprovar a capa abre a primeira página e inicia o miolo.';
+  else if (page) status='O texto e a ilustração ganham forma na página.';
+  return `<section class="magic-stage" aria-label="Livro em criação">
+    <div class="magic-top"><span>${caption}</span><strong>${count} / ${total} peças prontas</strong></div>
+    <div class="magic-book ${page?'magic-open':'magic-closed'}" data-assembling="${busy}">
+      ${page?`<div class="magic-sheet">
+        <div class="magic-art">${image?`<img class="magic-reveal" src="${esc(image)}" alt="Ilustração de ${esc(page.heading)}">`:`<div class="magic-sparks" aria-hidden="true"><span>✦</span><span>✧</span><span>✦</span></div>`}</div>
+        <div class="magic-text"><h3>${esc(page.heading)}</h3><p aria-label="${esc(page.body)}"><span data-magic-write aria-hidden="true">${esc(page.body)}</span></p></div>
+      </div>`:`<div class="magic-cover">${image?`<img src="${esc(image)}" data-composed-cover alt="${esc(title)}">`:
+        `<div class="magic-cover-blank"><span class="magic-emblem" aria-hidden="true">✦</span><strong>${esc(title)}</strong></div>`}</div>`}
+    </div>
+    <progress value="${count}" max="${total}" aria-label="Progresso da criação"></progress>
+    <p id="work-status" role="status">${esc(progressText||status)}</p>
+  </section>
+  ${awaiting?`<div class="pilot-actions magic-decision">${button('approve-cover','Aprovar capa e abrir o livro →',{disabled:connection!=='ready'})}</div>
+    <details class="creative-details magic-adjust"><summary>Ajustar a capa</summary><div class="pilot-form">
+    ${review?.length?`<p class="hint">${esc(review.join(' · '))}</p>`:''}
+    <label>O que precisa mudar?<textarea data-feedback="-1" rows="2" maxlength="500" placeholder="Ex. Túnica de lã, botas e olhar surpreso para o dragão"></textarea></label>
+    <button class="btn small secondary" type="button" data-action="illustrate" data-index="-1" ${connection!=='ready'?'disabled':''}>Refazer capa</button></div></details>`
+  :!busy?`<div class="pilot-actions">${button('automatic','Continuar criação',{disabled:connection!=='ready'})}</div>`:''}`;
+}
+
+function animateWriting() {
+  const element=editor.querySelector('[data-magic-write]');
+  if (!element) { writtenPage=undefined; return; }
+  const text=element.textContent;
+  const page=draft.assemblyPage;
+  if (motion.matches || writtenPage===page) return;
+  writtenPage=page;
+  const letters=Array.from(text);
+  element.textContent='';
+  let started;
+  const duration=Math.min(1250,letters.length*10);
+  function frame(now) {
+    if (!element.isConnected) return;
+    started??=now;
+    const count=Math.ceil((now-started)*letters.length/Math.max(1,duration));
+    element.textContent=letters.slice(0,count).join('');
+    if (count<letters.length) requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+}
+
 function illustrations() {
+  if (draft.assembly) return magicBook();
   const total=draft.brief.count+1;
   const count=indices().filter(index=>draft.images[index]&&!draft.stale[index]).length;
   const index=selectedImage;
@@ -240,6 +297,8 @@ function finalBook() {
     <div class="pilot-actions">${button('print','Salvar PDF da prévia')}
     ${approved?'':button('approve-all','Aprovar livro',{secondary:true})}
     ${button('back','Revisar cenas',{secondary:true})}</div>
+    <details class="creative-details magic-adjust"><summary>Gerar uma nova versão</summary>
+      <div class="pilot-actions">${button('rebuild','Refazer com o mesmo briefing',{secondary:true,disabled:connection!=='ready'})}</div></details>
     <p class="hint">${approved?'Todas as imagens foram aprovadas neste navegador.':
       issues?`A conferência sinalizou ${issues} ${issues===1?'imagem':'imagens'} para revisão. Você pode abrir a bancada e conferir antes de aprovar.`:'A aprovação registra o aceite do livro neste navegador.'}</p>`;
 }
@@ -262,11 +321,12 @@ function render() {
   editor.innerHTML=`<h2 id="step-title" tabindex="-1">${title}</h2><p class="pilot-lead">${description}</p>
     ${[basic,references,story,illustrations,finalBook][step]()}
     ${pending}
-    ${step!==2&&step<4?`<div class="pilot-actions">${step?button('back','← Voltar',{secondary:true,disabled:busy}):''}
+    ${step!==2&&step<4&&!(step===3&&draft.assembly)?`<div class="pilot-actions">${step?button('back','← Voltar',{secondary:true,disabled:busy}):''}
     ${button('next',step===3?'Folhear meu livro →':'Continuar →',{disabled:busy||(step===3&&!finished())})}
     </div>`:''}`;
   renderSummary();
   const coverPreview=editor.querySelector('[data-composed-cover]');
+  animateWriting();
   if (coverPreview) coverWithTitle().then(url=>{ if(coverPreview.isConnected) coverPreview.src=url; }).catch(()=>{});
   if (busy) editor.querySelectorAll('input,textarea,select,button:not([data-action=select-image])').forEach(control=>{control.disabled=true;});
   if (step===4 && finished()) {
@@ -471,7 +531,7 @@ async function operation(task) {
   notice(draft.step===3?'':'Enviando para a IA…',false,true);
   try {
     await task();
-    notice('Etapa concluída.');
+    notice(draft.assembly && validCover() && !draft.approved[-1] ? '' : 'Etapa concluída.');
   } catch(error) {
     notice(error instanceof Error ? error.message : 'Não foi possível concluir a etapa.',true);
   } finally {
@@ -484,26 +544,47 @@ async function operation(task) {
 async function createCompleteBook() {
   prerequisites();
   draft.auto=true;
+  draft.assembly=true;
   draft.step=3;
-  selectedImage=-1;
-  progressText='Preparando o roteiro…';
+  const pending=draft.pending;
+  if (pending?.type==='illustration') draft.assemblyPage=pending.index;
+  else if (!draft.approved[-1]) draft.assemblyPage=-1;
+  progressText=validCover()?'Preparando a próxima página…':'Preparando o roteiro e a capa…';
   await persist();
   render();
   try {
-    if (draft.pending) await polling();
+    if (pending) await polling();
     if (!draft.plan || draft.sourceDirty) await run('plan');
-    for (const index of indices()) {
-      if (draft.images[index] && !draft.stale[index]) continue;
-      selectedImage=index;
-      progressText=index<0?'Criando a capa…':`Criando a página ${index+1}…`;
+    if (!validCover()) {
+      draft.assemblyPage=-1;
+      progressText='Ilustrando a capa…';
       render();
-      await run('illustration',index);
+      await run('illustration',-1);
     }
-    if (finished()) draft.step=4;
+    if (!draft.approved[-1]) return;
+
+    for (const index of indices().slice(1)) {
+      if (draft.images[index] && !draft.stale[index]) continue;
+      const turning=draft.assemblyPage!==index;
+      draft.assemblyPage=index;
+      progressText=`Criando a página ${index+1}…`;
+      render();
+      editor.querySelector('.magic-book')?.classList.toggle('magic-turn',turning);
+      await run('illustration',index);
+      progressText=`Página ${index+1} pronta.`;
+      render();
+      if (!motion.matches) await new Promise(resolve=>setTimeout(resolve,650));
+    }
+    if (finished()) {
+      draft.assembly=false;
+      draft.step=4;
+    }
   } finally {
-    // A pending provider task can be recovered after a connection interruption.
     draft.auto=Boolean(draft.pending);
-    if (!draft.auto && (!draft.plan || draft.sourceDirty)) draft.step=2;
+    if (!draft.auto && (!draft.plan || draft.sourceDirty)) {
+      draft.assembly=false;
+      draft.step=2;
+    }
     await persist();
   }
 }
@@ -611,6 +692,22 @@ document.addEventListener('click',async event=>{
     }
     field.focus();
     return;
+  }
+  if (action==='approve-cover' && validCover() && !draft.sourceDirty) {
+    return operation(async()=>{
+      const cover=editor.querySelector('.magic-cover');
+      if (cover && !motion.matches) {
+        await cover.animate([{transform:'rotateY(0)'},{transform:'rotateY(-86deg)',opacity:.35}],
+          {duration:390,easing:'ease-in',fill:'forwards'}).finished.catch(()=>{});
+      }
+      draft.approved[-1]=true;
+      await createCompleteBook();
+    });
+  }
+  if (action==='rebuild') {
+    if (!finished() || !confirm('Gerar uma nova versão usa créditos e substitui as ilustrações deste rascunho depois que o novo roteiro estiver pronto. Continuar?')) return;
+    draft.sourceDirty=true;
+    return operation(createCompleteBook);
   }
   if (action==='automatic') {
     if (finished()) return setStep(4);

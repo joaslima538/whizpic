@@ -117,3 +117,27 @@ test('a capa segue a própria cena e a revisão corrige figurino e pose copiados
   assert.equal(result.image,'data:image/jpeg;base64,/9j//9k=');
   assert.deepEqual(result.visualReview,[]);
 });
+
+test('o figurino viking tem prioridade na capa e no miolo, inclusive em roteiro antigo',async()=>{
+  const viking={...brief,premise:'Joás mora na ilha dos vikings. Na praia ele encontra um dragão e decide ajudá-lo naquela noite.'};
+  const old={...plan,pages:plan.pages.map(page=>({...page,wardrobe:'Camiseta amarela da foto'}))};
+  const calls=[];
+  const engine=createEngine('test-key',async(url,options)=>{
+    if (url.endsWith('/images/edits')) {
+      calls.push({prompt:options.body.get('prompt'),quality:options.body.get('quality')});
+      return Response.json({data:[{b64_json:'/9j/2Q=='}]});
+    }
+    const body=JSON.parse(options.body);
+    assert.match(body.input[0].content[0].text,/túnica de linho/);
+    return structured({issues:[],critical:false});
+  });
+  await engine.illustration({brief:viking,plan:old,index:-1},()=>{});
+  await engine.illustration({brief:viking,plan:old,index:0},()=>{});
+  for (const {prompt} of calls) {
+    assert.match(prompt,/FIGURINO FIXO DA AVENTURA VIKING/);
+    assert.match(prompt,/colete de couro/);
+    assert.match(prompt,/Sem camiseta de malha moderna/);
+    assert.doesNotMatch(prompt,/Camiseta amarela da foto/);
+  }
+  assert.deepEqual(calls.map(call=>call.quality),['high','medium']);
+});
