@@ -34,7 +34,7 @@ const newPerson = () => ({name:'',description:'',wardrobe:'',trait:'',photos:[]}
 const emptyDraft = () => ({
   step:0,brief:{title:'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:'realista',count:4,
     premise:'',object:'',habit:'',message:'',consent:false,characters:[newPerson()]},
-  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false,assembly:false,assemblyPage:-1
+  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false,assembly:false,assemblyPage:-1,replacePlan:false
 });
 let draft = emptyDraft();
 let busy = false;
@@ -205,9 +205,9 @@ function story() {
 function magicBook() {
   const index=draft.assemblyPage??-1;
   const page=index>=0?draft.plan?.pages[index]:null;
-  const image=page?draft.images[index]:validCover()?draft.images[-1]:null;
+  const image=draft.replacePlan?null:page?draft.images[index]:validCover()?draft.images[-1]:null;
   const awaiting=validCover()&&!draft.approved[-1]&&!busy;
-  const count=indices().filter(i=>draft.images[i]&&!draft.stale[i]).length;
+  const count=draft.replacePlan?0:indices().filter(i=>draft.images[i]&&!draft.stale[i]).length;
   const total=draft.brief.count+1;
   const review=draft.reviews[-1];
   const caption=page?`Página ${index+1} de ${draft.brief.count}`:'Capa';
@@ -460,6 +460,7 @@ async function applyResult(pending,result) {
     draft.plan=result.plan;
     draft.editorNotes=result.editorNotes || [];
     draft.sourceDirty=false;
+    draft.replacePlan=false;
     draft.images={};
     draft.approved={};
     draft.stale={};
@@ -548,13 +549,13 @@ async function createCompleteBook() {
   draft.step=3;
   const pending=draft.pending;
   if (pending?.type==='illustration') draft.assemblyPage=pending.index;
-  else if (!draft.approved[-1]) draft.assemblyPage=-1;
+  else if (!draft.approved[-1] || draft.replacePlan) draft.assemblyPage=-1;
   progressText=validCover()?'Preparando a próxima página…':'Preparando o roteiro e a capa…';
   await persist();
   render();
   try {
     if (pending) await polling();
-    if (!draft.plan || draft.sourceDirty) await run('plan');
+    if (!draft.plan || draft.sourceDirty || draft.replacePlan) await run('plan');
     if (!validCover()) {
       draft.assemblyPage=-1;
       progressText='Ilustrando a capa…';
@@ -581,6 +582,11 @@ async function createCompleteBook() {
     }
   } finally {
     draft.auto=Boolean(draft.pending);
+    if (!draft.auto && draft.replacePlan) {
+      draft.replacePlan=false;
+      draft.assembly=false;
+      draft.step=finished()?4:2;
+    }
     if (!draft.auto && (!draft.plan || draft.sourceDirty)) {
       draft.assembly=false;
       draft.step=2;
@@ -706,7 +712,7 @@ document.addEventListener('click',async event=>{
   }
   if (action==='rebuild') {
     if (!finished() || !confirm('Gerar uma nova versão usa créditos e substitui as ilustrações deste rascunho depois que o novo roteiro estiver pronto. Continuar?')) return;
-    draft.sourceDirty=true;
+    draft.replacePlan=true;
     return operation(createCompleteBook);
   }
   if (action==='automatic') {

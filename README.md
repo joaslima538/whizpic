@@ -33,7 +33,7 @@ Com Node.js 22 ou superior, rode `npm run build`, configure as variáveis no pro
 | `WHIZPIC_PILOT_CODE` | Código de acesso com pelo menos 12 caracteres, entregue somente a quem pode gerar. |
 | `OPENAI_TEXT_MODEL` | Opcional. Padrão `gpt-4.1`. |
 | `OPENAI_IMAGE_MODEL` | Opcional. Padrão `gpt-image-1.5`. Use um modelo compatível com os endpoints de imagens GPT Image. |
-| `PILOT_HOURLY_LIMIT` | Opcional. Tarefas por hora para toda a instância. Padrão 36. Uma tarefa de roteiro pode fazer até três chamadas de texto; cada ilustração faz uma chamada de imagem e uma conferência visual pelo modelo de texto. Quando a conferência sinaliza um desvio crítico, o motor tenta uma única correção, com o custo adicional de uma imagem e outra conferência. |
+| `PILOT_HOURLY_LIMIT` | Opcional. Tarefas por hora para toda a instância. Padrão 36. Uma tarefa de roteiro pode fazer até quatro chamadas de texto; cada ilustração faz uma chamada de imagem e uma conferência visual pelo modelo de texto. Quando a conferência sinaliza um desvio crítico, o motor tenta uma única correção, com o custo adicional de uma imagem e outra conferência. |
 
 ### Render
 

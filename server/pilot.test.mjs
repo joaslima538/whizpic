@@ -141,3 +141,28 @@ test('o figurino viking tem prioridade na capa e no miolo, inclusive em roteiro 
   }
   assert.deepEqual(calls.map(call=>call.quality),['high','medium']);
 });
+
+test('roteiro com contagem incorreta é refeito e uma revisão inválida conserva a primeira versão válida',async()=>{
+  const wrong={...plan,pages:plan.pages.slice(0,3)};
+  const firstValid={...plan,cast:plan.cast.map(person=>({...person,name:'Nome alterado pelo modelo'}))};
+  const calls=[];
+  const engine=createEngine('test-key',async(url,options)=>{
+    const {text}=JSON.parse(options.body);
+    const {name,schema}=text.format;
+    calls.push(name);
+    if (name!=='whizpic_review') {
+      assert.equal(schema.properties.pages.minItems,4);
+      assert.equal(schema.properties.pages.maxItems,4);
+      assert.equal(schema.properties.cast.minItems,2);
+      assert.equal(schema.properties.cast.maxItems,2);
+    }
+    if (name==='whizpic_book_retry') return structured(firstValid);
+    if (name==='whizpic_review') return structured({accepted:false,issues:[{page:2,issue:'Mostrar o mapa.'}]});
+    return structured(wrong);
+  });
+  const result=await engine.plan(brief,()=>{});
+  assert.deepEqual(calls,['whizpic_book','whizpic_book_retry','whizpic_review','whizpic_revision']);
+  assert.equal(result.plan.pages.length,4);
+  assert.deepEqual(result.plan.cast.map(person=>person.name),['Lia','Davi']);
+  assert.deepEqual(result.editorNotes,[{page:2,issue:'Mostrar o mapa.'}]);
+});
