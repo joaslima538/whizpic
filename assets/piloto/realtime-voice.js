@@ -11,11 +11,16 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
   let muted=false;
   let closed=false;
   let pendingSpeech;
+  let outputTimer;
+  let inputTimer;
+  let receivedAudio=false;
 
   function close() {
     if (closed) return;
     closed=true;
     pendingSpeech=undefined;
+    clearTimeout(outputTimer);
+    clearTimeout(inputTimer);
     signal.removeEventListener('abort',close);
     track.stop();
     channel.close();
@@ -34,6 +39,17 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
     state(muted?'paused':'listening');
   }
 
+  function finishSpeech() {
+    if (!speaking) return;
+    clearTimeout(outputTimer);
+    speaking=false;
+    if (pendingSpeech) {
+      const queued=pendingSpeech;
+      pendingSpeech=undefined;
+      say(queued.text,queued.allowMicrophone);
+    } else listening();
+  }
+
   function say(text,allowMicrophone) {
     if (closed) return;
     if (speaking) {
@@ -47,6 +63,8 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
     muted=!allowMicrophone;
     track.enabled=false;
     speaking=true;
+    receivedAudio=false;
+    outputTimer=setTimeout(()=>fail('A reprodução demorou. Reconectando a voz.'),25000);
     state('thinking');
     try {
       channel.send(JSON.stringify({type:'response.create',response:{
@@ -66,30 +84,39 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
         if (!speaking && !muted) state('hearing');
         break;
       case 'input_audio_buffer.speech_stopped':
-        if (!speaking && !muted) state('thinking');
+        if (!speaking && !muted) {
+          state('thinking');
+          clearTimeout(inputTimer);
+          inputTimer=setTimeout(()=>{ if (!speaking) listening(); },12000);
+        }
         break;
       case 'conversation.item.input_audio_transcription.completed':
+        clearTimeout(inputTimer);
         if (speaking || muted) break;
         if (event.transcript?.trim()) transcript(event.transcript.trim());
         else listening();
         break;
       case 'conversation.item.input_audio_transcription.failed':
+        clearTimeout(inputTimer);
         if (!speaking) listening();
         break;
       case 'output_audio_buffer.started':
+        receivedAudio=true;
         state('speaking');
         break;
       case 'output_audio_buffer.stopped':
-        speaking=false;
-        if (pendingSpeech) {
-          const queued=pendingSpeech;
-          pendingSpeech=undefined;
-          say(queued.text,queued.allowMicrophone);
-        } else listening();
+      case 'output_audio_buffer.cleared':
+        finishSpeech();
         break;
-      case 'response.done':
-        if (['failed','incomplete','cancelled'].includes(event.response?.status)) fail('A voz da OpenAI parou. Você pode reconectar ou continuar digitando.');
+      case 'response.done': {
+        const status=event.response?.status;
+        if (!speaking) break;
+        if (status==='failed' || status==='cancelled' || status==='incomplete') {
+          if (!receivedAudio) finishSpeech();
+        } else if (!receivedAudio && !event.response?.output?.some(item=>
+          item.content?.some(part=>part.type==='audio' || part.type==='output_audio'))) finishSpeech();
         break;
+      }
       case 'error':
         fail('A conexão de voz foi interrompida. Você pode reconectar ou continuar digitando.');
         break;

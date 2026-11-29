@@ -40,6 +40,9 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
     pane.querySelector('[data-voice-failure]').textContent=voiceError;
     pane.querySelector('[data-voice-start]').hidden=Boolean(voice) || state==='connecting';
     pane.querySelector('[data-voice-end]').hidden=!voice && state!=='connecting';
+    const repeat=pane.querySelector('[data-voice-repeat]');
+    repeat.hidden=!voice || stage==='book';
+    repeat.disabled=['thinking','hearing','speaking'].includes(state);
     const microphone=pane.querySelector('[data-voice-mute]');
     microphone.hidden=!voice || stage!=='question';
     microphone.textContent=muted?'Reativar microfone':'Silenciar microfone';
@@ -93,13 +96,17 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
     }
   }
 
-  let phase='story';
-  let stage='question';
-  let reply=details.name
-    ? 'O que você quer manter ou mudar na aventura? Me conte a idade e um pouco da ideia, se ainda estiverem em aberto.'
-    : 'Vamos inventar um livro juntos? Qual é o primeiro nome da criança e quantos anos ela tem?';
-
-  const ready=()=>details.name.trim() && details.premise.trim().length>=50 && details.age>=2 && details.age<=10;
+  const hasCharacter=()=>details.name.trim() && details.age>=2 && details.age<=10;
+  const hasIdea=()=>details.premise.trim().length>=3;
+  function nextStep() {
+    if (!hasCharacter()) {
+      const question=details.name?'Quantos anos a criança tem?':details.age?'Qual é o primeiro nome da criança?':'Qual é o primeiro nome da criança e quantos anos ela tem?';
+      return {stage:'question',topic:'character',reply:question};
+    }
+    if (!hasIdea()) return {stage:'question',topic:'idea',reply:`O que acontece na aventura de ${details.name}? Pode ser só uma frase.`};
+    return {stage:'photos',reply:'Você pode adicionar uma foto para personalizar a personagem ou seguir sem foto.'};
+  }
+  let {stage,topic,reply}=nextStep();
   const people=()=>[details.name,details.secondName].filter(Boolean);
   const photoList=name=>photos.get(name.toLowerCase()) || [];
   const hasPhotos=()=>people().some(name=>photoList(name).length);
@@ -111,7 +118,7 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
   function render() {
     dialog.dataset.stage=stage;
     dialog.innerHTML=`<header class="interview-header"><a class="brand" href="../../"><span class="brand-icon" aria-hidden="true">✦</span>Whiz<span>Pic</span></a><button class="btn small secondary" type="button" data-close>Voltar ao estúdio</button></header>
-      <div class="interview-heading"><p class="interview-step">${stage==='photos'?'Referências':stage==='review'?'Revisão':stage==='book'?'Livro em criação':'Conversa'}</p>
+      <div class="interview-heading"><p class="interview-step">${stage==='photos'?'Referências':stage==='review'?'Revisão':stage==='book'?'Livro em criação':topic==='character'?'Personagem':'Ideia da história'}</p>
       <h1 id="interview-title" tabindex="-1">${stage==='book'?'Seu livro ganhando vida':'Vamos criar uma história?'}</h1></div>
       <div class="interview-layout"><aside class="interview-companion">
       <section class="interview-voice" aria-label="Conversa em tempo real">
@@ -120,6 +127,7 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
         <div class="voice-controls">
           <button type="button" class="btn small" data-voice-start>Iniciar conversa por voz</button>
           <button type="button" class="btn small secondary" data-voice-mute hidden></button>
+          <button type="button" class="btn small secondary" data-voice-repeat hidden>Ouvir novamente</button>
           <button type="button" class="btn small secondary" data-voice-end hidden>Encerrar voz</button>
         </div>
         <small data-voice-failure role="status"></small>
@@ -131,9 +139,9 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
           stage==='photos'?`<h2>Adicione as fotos que quiser usar</h2>${fieldHTML()}<label class="inline-check"><input type="checkbox" data-consent ${consent?'checked':''}> Sou responsável ou tenho autorização para usar essas fotos na geração.</label>`:
           `<h2>Confira a ideia do livro</h2><label>Título <input maxlength="90" name="title" value="${escape(details.title)}" placeholder="A IA pode sugerir um"></label>
           <p><strong>${escape(people().join(' e '))}</strong> · ${details.age} anos</p>
-          <label>Ideia da história<textarea name="premise" rows="5" required minlength="50" maxlength="2400">${escape(details.premise)}</textarea></label>`}
+          <label>Ideia da história<textarea name="premise" rows="5" required minlength="3" maxlength="2400">${escape(details.premise)}</textarea></label>`}
         <p class="hint" data-voice-error role="status"></p>
-        <div class="pilot-actions"><button class="btn small" type="submit">${stage==='question'?'Enviar resposta':stage==='photos'?'Continuar conversa':'Usar este briefing'}</button>
+        <div class="pilot-actions"><button class="btn small" type="submit">${stage==='question'?'Enviar resposta':stage==='photos'?'Revisar história':'Usar este briefing'}</button>
         ${stage==='review'?'<button type="button" class="btn small secondary" data-create>Criar livro agora</button>':''}</div>
       </form>`}</section></div>`;
     const field=dialog.querySelector('textarea');
@@ -152,16 +160,14 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
     const errorNode=form.querySelector('[data-voice-error]');
     const controls=[...form.querySelectorAll('button,input,textarea')];
     controls.forEach(control=>control.disabled=true);
-    errorNode.textContent='Preparando a próxima pergunta…';
+    errorNode.textContent='Organizando a resposta…';
     try {
-      const response=await request('interview',{answer,phase,context:JSON.stringify({details,question:reply,photos:hasPhotos()})});
+      const fields=await request('interview',{answer,phase:'story',context:JSON.stringify({details,topic})});
       if (!open) return;
-      const {reply:message,next:destination,...fields}=response;
-      details=fields;
-      reply=message;
-      if (ready() && phase==='story' && ['photos','review'].includes(destination)) stage='photos';
-      else if (ready() && phase==='photos' && destination==='review') stage='review';
-      else stage='question';
+      for (const key of ['name','secondName','age','premise','title','object','habit','message']) {
+        if (fields[key]) details[key]=fields[key];
+      }
+      ({stage,topic,reply}=nextStep());
       render();
       dialog.querySelector('[data-answer], [data-upload], [name=premise]')?.focus();
       voice?.say(reply,stage==='question' && !muted);
@@ -179,9 +185,14 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
     if (recording(form) || !form.reportValidity()) return;
     const fields=new FormData(form);
     const age=details.age;
+    const idea=fields.get('premise').trim();
+    if (idea.length<3) {
+      form.querySelector('[data-voice-error]').textContent='Escreva uma frase sobre o que acontece na aventura.';
+      return;
+    }
     const characters=people().map(name=>({...existing.get(name.toLowerCase()),name,photos:photoList(name)}));
     const nextBrief={
-      title:fields.get('title').trim(),premise:fields.get('premise').trim(),readingAge:age,audience:age<=5?'2–5':'6–10',
+      title:fields.get('title').trim(),premise:idea.length>=50?idea:`Ideia da família para a aventura: ${idea}. Desenvolva essa ideia como uma história infantil completa.`,readingAge:age,audience:age<=5?'2–5':'6–10',
       object:details.object,habit:details.habit,message:details.message,characters,consent
     };
     if (apply(nextBrief,create,()=>{
@@ -209,8 +220,12 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
         form.querySelector('[data-voice-error]').textContent='Confirme a autorização ou remova as fotos para continuar.';
         return;
       }
-      phase='photos';
-      return next(hasPhotos()?'Terminei de adicionar as fotos e confirmei a autorização.':'Quero seguir sem fotos.');
+      stage='review';
+      reply='Confira a ideia. Quando estiver pronta, posso criar a história e ilustrar a capa.';
+      render();
+      dialog.querySelector('[name=premise]').focus();
+      voice?.say(reply,false);
+      return;
     }
     const answer=form.querySelector('[data-answer]').value.trim();
     if (answer) next(answer);
@@ -247,6 +262,7 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
       startVoice();
     }
     if (target.matches('[data-voice-end]')) stopVoice();
+    if (target.matches('[data-voice-repeat]')) voice?.say(reply,stage==='question' && !muted);
     if (target.matches('[data-voice-mute]')) {
       muted=!muted;
       if (!waiting) voice?.mute(muted);
