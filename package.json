@@ -1,0 +1,11 @@
+{
+  "name": "whizpic-studio",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=22"},
+  "scripts": {
+    "build": "node server/build.mjs",
+    "start": "node server/index.mjs",
+    "test": "node --test server/pilot.test.mjs"
+  }
+}

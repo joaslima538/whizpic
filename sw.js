@@ -1,4 +1,4 @@
-const CACHE = 'whizpic-studio-7';
+const CACHE = 'whizpic-studio-8';
 const files = [
   './index.html','./style.css','./app.js','./reader.js','./stories.js','./manifest.webmanifest',
   './assets/kingdom.webp','./assets/castle.webp','./assets/space.webp','./assets/dino.webp','./assets/forest.webp',
@@ -11,6 +11,7 @@ self.addEventListener('activate', event => event.waitUntil(caches.keys().then(na
 ).then(() => self.clients.claim())));
 self.addEventListener('fetch', event => {
   const request = event.request;
-  if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
   event.respondWith(fetch(request).catch(() => caches.match(request.mode === 'navigate' ? './index.html' : request)));
 });

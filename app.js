@@ -97,7 +97,7 @@ function landing() {
         <div class="section-heading reveal"><div><p class="kicker">ESCOLHA COMO COMEÇAR</p><h2>Duas formas de contar<br> uma grande história.</h2></div><p>O mundo pode nascer de uma ideia sua ou de uma aventura que já preparamos. Em ambos, quem vive a história é sua criança.</p></div>
         <div class="way-grid reveal">
           <article class="way way-collection"><span class="way-icon" aria-hidden="true">▤</span><div><h3>Coleção WhizPic</h3><p>Escolha uma aventura e personalize com nome, foto e dedicatória.</p><a class="text-link" href="#aventuras">Explorar coleção →</a></div></article>
-          <article class="way way-custom"><span class="way-icon" aria-hidden="true">✦</span><div><h3>Crie do zero</h3><p>Traga uma ideia, uma memória ou um universo inventado. A Whiz ajuda a montar a história.</p><button class="text-link" data-action="start" data-mode="custom">Começar do zero →</button></div></article>
+          <article class="way way-custom"><span class="way-icon" aria-hidden="true">✦</span><div><h3>Crie do zero</h3><p>Traga uma ideia, uma memória ou um universo inventado. A Whiz ajuda a montar a história.</p><a class="text-link" href="assets/piloto/">Começar do zero →</a></div></article>
         </div>
       </section>
       <section class="collection-section" id="aventuras"><div class="wrap">
@@ -181,7 +181,7 @@ function auth(login) {
 function choose() {
   return `<div class="app-heading"><p class="kicker">NOVO LIVRO</p><h1>Como começa sua história?</h1></div>
     <div class="choose-grid"><article class="way way-collection"><img src="assets/castle.webp" alt=""><div><h2>Coleção WhizPic</h2><p>Uma aventura pronta para receber sua personagem.</p><a class="btn" href="#/collection">Escolher aventura →</a></div></article>
-    <article class="way way-custom"><img src="assets/space.webp" alt=""><div><h2>Crie do zero</h2><p>Invente o cenário, escolha o que acontece e conte com a ajuda da Whiz.</p><button class="btn" data-action="start" data-mode="custom">Começar do zero →</button></div></article></div>`;
+    <article class="way way-custom"><img src="assets/space.webp" alt=""><div><h2>Crie do zero</h2><p>Invente o cenário, escolha o que acontece e conte com a ajuda da Whiz.</p><a class="btn" href="assets/piloto/">Começar do zero →</a></div></article></div>`;
 }
 
 function bookCards(books) {

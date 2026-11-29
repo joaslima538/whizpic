@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: whizpic-piloto
+    runtime: node
+    plan: free
+    buildCommand: npm run build
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: WHIZPIC_PILOT_CODE
+        sync: false
