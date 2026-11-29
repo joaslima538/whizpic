@@ -216,3 +216,16 @@ test('a sessão Realtime faz a troca de SDP no servidor com a voz cedar e VAD',a
   assert.deepEqual(await engine.realtime({sdp:offer}),{sdp:answer});
   await assert.rejects(engine.realtime({sdp:'invalid'}),/preparar o áudio/);
 });
+
+test('a pergunta inicial é enviada ao sintetizador como texto a ser lido',async()=>{
+  const text='Qual é o primeiro nome da criança e quantos anos ela tem?';
+  const engine=createEngine('test-key',async (url,options)=>{
+    assert.match(url,/\/audio\/speech$/);
+    const body=JSON.parse(options.body);
+    assert.equal(body.input,text);
+    assert.equal(body.voice,'cedar');
+    assert.match(body.instructions,/Não acrescente palavras nem responda/);
+    return new Response(Buffer.from('sample'));
+  });
+  assert.deepEqual(await engine.speech({text}),{audio:'c2FtcGxl'});
+});

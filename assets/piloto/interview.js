@@ -78,6 +78,10 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
     try {
       const connected=await connectVoice({
         request,signal:controller.signal,state:showVoice,failure:handleDisconnect,
+        caption() {
+          voiceError='O áudio da pergunta falhou. Leia a pergunta na tela ou toque em Ouvir novamente.';
+          showVoice(voiceState);
+        },
         transcript(text) {
           if (waiting || stage!=='question') return;
           const field=dialog.querySelector('[data-answer]');
@@ -87,7 +91,7 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
       });
       if (controller.signal.aborted) return;
       voice=connected;
-      voice.say(reply,stage==='question' && !waiting && !muted);
+      voice.say(reply,stage==='question' && !waiting && !muted,stage==='question');
       showVoice(voiceState);
     } catch(error) {
       if (controller.signal.aborted) return;
@@ -170,7 +174,7 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
       ({stage,topic,reply}=nextStep());
       render();
       dialog.querySelector('[data-answer], [data-upload], [name=premise]')?.focus();
-      voice?.say(reply,stage==='question' && !muted);
+      voice?.say(reply,stage==='question' && !muted,stage==='question');
     } catch(error) {
       errorNode.textContent=error.message;
       controls.forEach(control=>control.disabled=false);
@@ -262,7 +266,7 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
       startVoice();
     }
     if (target.matches('[data-voice-end]')) stopVoice();
-    if (target.matches('[data-voice-repeat]')) voice?.say(reply,stage==='question' && !muted);
+    if (target.matches('[data-voice-repeat]')) voice?.say(reply,stage==='question' && !muted,stage==='question');
     if (target.matches('[data-voice-mute]')) {
       muted=!muted;
       if (!waiting) voice?.mute(muted);

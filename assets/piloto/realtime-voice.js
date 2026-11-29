@@ -1,4 +1,4 @@
-export async function connectVoice({request,signal,state,transcript,failure}) {
+export async function connectVoice({request,signal,state,transcript,failure,caption}) {
   const stream=await navigator.mediaDevices.getUserMedia({audio:{
     echoCancellation:true,noiseSuppression:true
   }});
@@ -14,6 +14,8 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
   let outputTimer;
   let inputTimer;
   let receivedAudio=false;
+  let questionPlayer;
+  const heardItems=new Set();
 
   function close() {
     if (closed) return;
@@ -26,6 +28,9 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
     channel.close();
     peer.close();
     player.srcObject=null;
+    questionPlayer?.pause();
+    questionPlayer=undefined;
+    heardItems.clear();
   }
 
   function fail(message) {
@@ -46,14 +51,39 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
     if (pendingSpeech) {
       const queued=pendingSpeech;
       pendingSpeech=undefined;
-      say(queued.text,queued.allowMicrophone);
+      say(queued.text,queued.allowMicrophone,queued.verbatim);
     } else listening();
   }
 
-  function say(text,allowMicrophone) {
+  async function playQuestion(text) {
+    try {
+      const {audio}=await request('speech',{text},signal);
+      if (closed) return;
+      if (!audio) throw new Error('Empty speech');
+      const question=new Audio('data:audio/mpeg;base64,'+audio);
+      questionPlayer=question;
+      const settle=failed=>{
+        if (questionPlayer!==question) return;
+        questionPlayer=undefined;
+        if (failed) caption();
+        finishSpeech();
+      };
+      question.addEventListener('ended',()=>settle(false),{once:true});
+      question.addEventListener('error',()=>settle(true),{once:true});
+      await question.play();
+      if (questionPlayer===question) state('speaking');
+    } catch {
+      if (closed) return;
+      questionPlayer=undefined;
+      caption();
+      finishSpeech();
+    }
+  }
+
+  function say(text,allowMicrophone,verbatim=false) {
     if (closed) return;
     if (speaking) {
-      pendingSpeech={text,allowMicrophone};
+      pendingSpeech={text,allowMicrophone,verbatim};
       return;
     }
     if (channel.readyState && channel.readyState!=='open') {
@@ -66,6 +96,10 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
     receivedAudio=false;
     outputTimer=setTimeout(()=>fail('A reprodução demorou. Reconectando a voz.'),25000);
     state('thinking');
+    if (verbatim) {
+      playQuestion(text);
+      return;
+    }
     try {
       channel.send(JSON.stringify({type:'response.create',response:{
         conversation:'none',output_modalities:['audio'],max_output_tokens:1024,
@@ -81,7 +115,10 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
     const event=JSON.parse(data);
     switch (event.type) {
       case 'input_audio_buffer.speech_started':
-        if (!speaking && !muted) state('hearing');
+        if (!speaking && !muted && event.item_id) {
+          heardItems.add(event.item_id);
+          state('hearing');
+        }
         break;
       case 'input_audio_buffer.speech_stopped':
         if (!speaking && !muted) {
@@ -92,11 +129,12 @@ export async function connectVoice({request,signal,state,transcript,failure}) {
         break;
       case 'conversation.item.input_audio_transcription.completed':
         clearTimeout(inputTimer);
-        if (speaking || muted) break;
+        if (!heardItems.delete(event.item_id) || speaking || muted) break;
         if (event.transcript?.trim()) transcript(event.transcript.trim());
         else listening();
         break;
       case 'conversation.item.input_audio_transcription.failed':
+        heardItems.delete(event.item_id);
         clearTimeout(inputTimer);
         if (!speaking) listening();
         break;

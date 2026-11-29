@@ -74,7 +74,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       }
       return json(res,200,{state:job.state,stage:job.stage,result:job.result,error:job.error});
     }
-    const operation = /^\/api\/pilot\/(plan|illustration|audio|interview|realtime)$/.exec(path)?.[1];
+    const operation = /^\/api\/pilot\/(plan|illustration|audio|interview|realtime|speech)$/.exec(path)?.[1];
     if (!operation || req.method !== 'POST') return json(res,404,{error:'Etapa não encontrada.'});
     expire();
     if (running >= 2 || jobs.size >= 32) throw new PilotError('O piloto está ocupado. Aguarde um momento e tente novamente.',429);
@@ -83,11 +83,11 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     // Recheck after consuming the request body so slow uploads cannot bypass the limits.
     expire();
     if (running >= 2 || jobs.size >= 32 || starts.length >= hourlyLimit) throw new PilotError('O limite de gerações foi atingido. Tente novamente mais tarde.',429);
-    if (operation === 'realtime') {
+    if (operation === 'realtime' || operation === 'speech') {
       running++;
       starts.push(Date.now());
       try {
-        return json(res,200,await engine.realtime(input));
+        return json(res,200,await engine[operation](input));
       } finally {
         running--;
       }

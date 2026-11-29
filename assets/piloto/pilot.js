@@ -506,7 +506,7 @@ async function api(path,options={}) {
 
 async function voiceRequest(type,body,signal) {
   const response=await api(type,{method:'POST',body:JSON.stringify(body),signal});
-  if (type==='realtime') return response;
+  if (type==='realtime' || type==='speech') return response;
   const {id}=response;
   const path='jobs/'+id;
   for (let attempt=0;attempt<240;attempt++) {

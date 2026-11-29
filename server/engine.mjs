@@ -157,17 +157,18 @@ As ilustrações saem sem letras; o livro compõe o título e o texto separadame
 `.trim();
 
 export function createEngine(apiKey, request = fetch) {
-  async function upstream(path, options, readAsText = false) {
+  async function upstream(path, options, format = 'json') {
     let response;
     try {
       response = await request(`https://api.openai.com/v1/${path}`,{
         ...options,headers:{...options.headers,Authorization:`Bearer ${apiKey}`},
-        signal:AbortSignal.timeout(230000)
+        signal:AbortSignal.timeout(format==='audio' ? 16000 : 230000)
       });
     } catch {
       throw new PilotError('O serviço de IA demorou ou está inacessível. Tente novamente.',502);
     }
-    if (response.ok && readAsText) return response.text();
+    if (response.ok && format==='text') return response.text();
+    if (response.ok && format==='audio') return response.arrayBuffer();
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) throw new PilotError('O provedor de IA precisa de credenciais ou permissões válidas.',503);
@@ -216,9 +217,19 @@ export function createEngine(apiKey, request = fetch) {
           output:{voice:'cedar'}
         }
       }));
-      const answer=await upstream('realtime/calls',{method:'POST',body:form},true);
+      const answer=await upstream('realtime/calls',{method:'POST',body:form},'text');
       if (!/^v=0\r?\n/.test(answer)) throw new PilotError('O serviço de voz não iniciou a chamada.',502);
       return {sdp:answer};
+    },
+    async speech(input) {
+      const text=clean(input?.text,240,'pergunta',1);
+      const audio=await upstream('audio/speech',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model:'gpt-4o-mini-tts',voice:'cedar',input:text,response_format:'mp3',
+          instructions:'Leia a pergunta como escrita, em português brasileiro, com ritmo natural. Não acrescente palavras nem responda à pergunta.'})
+      },'audio');
+      if (!audio.byteLength) throw new PilotError('A pergunta ficou disponível por escrito.',502);
+      return {audio:Buffer.from(audio).toString('base64')};
     },
     async audio(input, update) {
       const formats = {'audio/webm':'webm','audio/mp4':'m4a','audio/ogg':'ogg','audio/wav':'wav'};
