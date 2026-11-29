@@ -32,7 +32,6 @@ export function dictation(field, request) {
     button.disabled=true;
     let stream;
     try {
-      window.speechSynthesis?.cancel();
       stream=await navigator.mediaDevices.getUserMedia({audio:true});
       if (!field.isConnected || field.closest('dialog:not([open])')) {
         stream.getTracks().forEach(track=>track.stop());
@@ -89,15 +88,4 @@ export function dictation(field, request) {
     if (recorder?.state==='recording') recorder.stop();
   });
   return row;
-}
-
-export function speak(text) {
-  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-  speechSynthesis.cancel();
-  const utterance=new SpeechSynthesisUtterance(text);
-  utterance.lang='pt-BR';
-  utterance.rate=.95;
-  const voice=speechSynthesis.getVoices().find(item=>item.lang.toLowerCase()==='pt-br');
-  if (voice) utterance.voice=voice;
-  speechSynthesis.speak(utterance);
 }

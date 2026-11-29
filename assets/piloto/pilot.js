@@ -465,8 +465,10 @@ async function api(path,options={}) {
   return payload;
 }
 
-async function voiceRequest(type,body) {
-  const {id}=await api(type,{method:'POST',body:JSON.stringify(body)});
+async function voiceRequest(type,body,signal) {
+  const response=await api(type,{method:'POST',body:JSON.stringify(body),signal});
+  if (type==='realtime') return response;
+  const {id}=response;
   const path='jobs/'+id;
   for (let attempt=0;attempt<240;attempt++) {
     const job=await api(path);

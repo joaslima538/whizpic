@@ -1,4 +1,5 @@
-import {dictation,speak} from './voice.js';
+import {dictation} from './voice.js';
+import {connectVoice} from './realtime-voice.js';
 
 export function openInterview({brief,request,compress,escape,apply}) {
   const dialog=document.createElement('dialog');
@@ -12,6 +13,67 @@ export function openInterview({brief,request,compress,escape,apply}) {
     age:Number(brief.readingAge)||0,premise:brief.premise,title:brief.title,
     object:brief.object,habit:brief.habit,message:brief.message
   };
+  let voice;
+  let session;
+  let voiceState='idle';
+  let voiceError='';
+  let muted=false;
+  let waiting=false;
+  const statuses={
+    idle:'Voz em tempo real',connecting:'Conectando à OpenAI…',listening:'Estou ouvindo',
+    hearing:'Ouvindo sua resposta…',thinking:'Preparando a resposta…',speaking:'Assistente falando',
+    paused:'Microfone pausado'
+  };
+  function showVoice(state) {
+    voiceState=state;
+    const pane=dialog.querySelector('.interview-voice');
+    if (!pane) return;
+    pane.dataset.state=state;
+    dialog.dataset.live=String(Boolean(voice) || state==='connecting');
+    pane.querySelector('[data-live-status]').textContent=statuses[state];
+    pane.querySelector('[data-voice-failure]').textContent=voiceError;
+    pane.querySelector('[data-voice-start]').hidden=Boolean(voice) || state==='connecting';
+    pane.querySelector('[data-voice-end]').hidden=!voice && state!=='connecting';
+    const microphone=pane.querySelector('[data-voice-mute]');
+    microphone.hidden=!voice || stage!=='question';
+    microphone.textContent=muted?'Reativar microfone':'Silenciar microfone';
+  }
+
+  function stopVoice(message='') {
+    session?.abort();
+    session=undefined;
+    voice?.close();
+    voice=undefined;
+    muted=false;
+    voiceError=message;
+    showVoice('idle');
+  }
+
+  async function startVoice() {
+    const controller=new AbortController();
+    session=controller;
+    voiceError='';
+    showVoice('connecting');
+    try {
+      voice=await connectVoice({
+        request,signal:controller.signal,state:showVoice,failure:stopVoice,
+        transcript(text) {
+          if (waiting || stage!=='question') return;
+          const field=dialog.querySelector('[data-answer]');
+          field.value=text.slice(0,2400);
+          next(field.value);
+        }
+      });
+      if (controller.signal.aborted) return;
+      voice.say(reply,stage==='question' && !waiting);
+      showVoice(voiceState);
+    } catch(error) {
+      if (controller.signal.aborted) return;
+      stopVoice(error.name==='NotAllowedError'?'Permita o acesso ao microfone ou continue digitando.':
+        'Não foi possível iniciar a voz da OpenAI. Tente reconectar ou continue digitando.');
+    }
+  }
+
   let phase='story';
   let stage='question';
   let reply=details.name
@@ -29,7 +91,17 @@ export function openInterview({brief,request,compress,escape,apply}) {
   function render() {
     dialog.innerHTML=`<header><div><p class="interview-step">${stage==='photos'?'Referências':stage==='review'?'Revisão':'Conversa'}</p>
       <h2 id="interview-title">Conte sua história por voz</h2></div><button class="btn small secondary" type="button" data-close>Fechar</button></header>
-      <div class="interview-question" aria-live="polite"><p>${escape(reply)}</p><button type="button" class="text-link" data-speak>Ouvir pergunta ou instrução</button></div>
+      <section class="interview-voice" aria-label="Conversa em tempo real">
+        <span class="voice-orb" aria-hidden="true"></span>
+        <strong data-live-status role="status"></strong>
+        <div class="voice-controls">
+          <button type="button" class="btn small" data-voice-start>Iniciar conversa por voz</button>
+          <button type="button" class="btn small secondary" data-voice-mute hidden></button>
+          <button type="button" class="btn small secondary" data-voice-end hidden>Encerrar voz</button>
+        </div>
+        <small data-voice-failure role="status"></small>
+      </section>
+      <div class="interview-question" aria-live="polite"><p>${escape(reply)}</p></div>
       <form>
         ${stage==='question'?'<label>Sua resposta<textarea rows="3" maxlength="2400" required data-answer></textarea></label>':
           stage==='photos'?`${fieldHTML()}<label class="inline-check"><input type="checkbox" data-consent ${consent?'checked':''}> Sou responsável ou tenho autorização para usar essas fotos na geração.</label>`:
@@ -40,12 +112,19 @@ export function openInterview({brief,request,compress,escape,apply}) {
         <div class="pilot-actions"><button class="btn small" type="submit">${stage==='question'?'Enviar resposta':stage==='photos'?'Continuar conversa':'Usar este briefing'}</button>
         ${stage==='review'?'<button type="button" class="btn small secondary" data-create>Criar livro agora</button>':''}</div>
       </form>
-      <p class="hint">O microfone grava só quando você pede. O áudio segue para transcrição, e você pode revisar a resposta antes de enviar.</p>`;
+      <p class="hint">Na conversa por voz, o microfone envia áudio à OpenAI e detecta quando você termina de falar. Você pode silenciar, encerrar ou responder por escrito.</p>`;
     const field=dialog.querySelector('textarea');
     if (field) field.closest('label').after(dictation(field,request));
+    showVoice(voiceState);
   }
 
   async function next(answer) {
+    if (waiting) return;
+    waiting=true;
+    if (voice) {
+      voice.pause();
+      showVoice('thinking');
+    }
     const form=dialog.querySelector('form');
     const errorNode=form.querySelector('[data-voice-error]');
     const controls=[...form.querySelectorAll('button,input,textarea')];
@@ -62,10 +141,13 @@ export function openInterview({brief,request,compress,escape,apply}) {
       else stage='question';
       render();
       dialog.querySelector('[data-answer], [data-upload], [name=premise]')?.focus();
-      speak(reply);
+      voice?.say(reply,stage==='question' && !muted);
     } catch(error) {
       errorNode.textContent=error.message;
       controls.forEach(control=>control.disabled=false);
+      voice?.mute(muted || stage!=='question');
+    } finally {
+      waiting=false;
     }
   }
 
@@ -131,7 +213,13 @@ export function openInterview({brief,request,compress,escape,apply}) {
     const target=event.target.closest('button');
     if (!target) return;
     if (target.matches('[data-close]')) dialog.close();
-    if (target.matches('[data-speak]')) speak(reply);
+    if (target.matches('[data-voice-start]') && !session && !recording(dialog.querySelector('form'))) startVoice();
+    if (target.matches('[data-voice-end]')) stopVoice();
+    if (target.matches('[data-voice-mute]')) {
+      muted=!muted;
+      if (!waiting) voice?.mute(muted);
+      showVoice(voiceState);
+    }
     if (target.matches('[data-create]')) finish(true);
     if (target.matches('[data-remove]')) {
       photos.delete(people()[Number(target.dataset.remove)].toLowerCase());
@@ -140,11 +228,10 @@ export function openInterview({brief,request,compress,escape,apply}) {
   });
   dialog.addEventListener('close',()=>{
     dialog.querySelectorAll('.voice-tools').forEach(row=>row.dispatchEvent(new Event('stop-dictation')));
-    window.speechSynthesis?.cancel();
+    stopVoice();
     dialog.remove();
   });
   render();
   document.body.append(dialog);
   dialog.showModal();
-  speak(reply);
 }

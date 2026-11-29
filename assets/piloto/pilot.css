@@ -211,3 +211,16 @@ body{background:#fbf8ff}
 .interview-upload{padding:10px;background:#f9f5fe;border-radius:10px}
 .interview-upload .text-link{justify-self:start}
 .interview > .hint{margin-top:12px}
+.interview-voice{display:grid;justify-items:center;text-align:center;gap:9px;margin:16px 0;color:#3c2468}
+.voice-controls{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.interview-voice [hidden]{display:none!important}
+.interview-voice small:empty{display:none}
+.voice-orb{width:72px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 32% 25%,#fff4e5 0%,#cbb0ff 20%,#8256da 54%,#43227f 93%);box-shadow:0 0 24px #a179ed65,inset -4px -7px 18px #2c175871}
+.interview-voice[data-state="listening"] .voice-orb,.interview-voice[data-state="hearing"] .voice-orb,.interview-voice[data-state="speaking"] .voice-orb,.interview-voice[data-state="thinking"] .voice-orb{animation:voice-pulse 2.2s ease-in-out infinite}
+.interview-voice[data-state="hearing"] .voice-orb{animation-duration:.9s}
+.interview-voice[data-state="speaking"] .voice-orb{background:radial-gradient(circle at 29% 25%,#fff3c9,#ddadff 29%,#7656f0 62%,#402796 94%);animation-duration:1.25s}
+.interview-voice[data-state="paused"] .voice-orb{opacity:.55}
+@keyframes voice-pulse{50%{transform:scale(1.1);box-shadow:0 0 31px #a179edb5,inset -4px -7px 18px #2c175871}}
+@media(prefers-reduced-motion:reduce){.interview-voice .voice-orb{animation:none!important}}
+
+.interview[data-live="true"] .voice-tools{display:none}

@@ -157,7 +157,7 @@ As ilustrações saem sem letras; o livro compõe o título e o texto separadame
 `.trim();
 
 export function createEngine(apiKey, request = fetch) {
-  async function upstream(path, options) {
+  async function upstream(path, options, readAsText = false) {
     let response;
     try {
       response = await request(`https://api.openai.com/v1/${path}`,{
@@ -167,6 +167,7 @@ export function createEngine(apiKey, request = fetch) {
     } catch {
       throw new PilotError('O serviço de IA demorou ou está inacessível. Tente novamente.',502);
     }
+    if (response.ok && readAsText) return response.text();
     const result = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 401 || response.status === 403) throw new PilotError('O provedor de IA precisa de credenciais ou permissões válidas.',503);
@@ -196,6 +197,29 @@ export function createEngine(apiKey, request = fetch) {
   }
 
   return {
+    async realtime(input) {
+      const sdp=input?.sdp;
+      if (typeof sdp !== 'string' || sdp.length > 30000 || !/^v=0\r?\n/.test(sdp) ||
+          !/^m=audio /m.test(sdp)) throw new PilotError('Não foi possível preparar o áudio da conversa.');
+      const form=new FormData();
+      form.append('sdp',sdp);
+      form.append('session',JSON.stringify({
+        type:'realtime',
+        model:process.env.OPENAI_REALTIME_MODEL || 'gpt-realtime',
+        output_modalities:['audio'],
+        instructions:'Você dá voz à assistente WhizPic. Leia somente a fala indicada pelo aplicativo, em português brasileiro, com naturalidade, calor e ritmo de conversa. Não acrescente explicações.',
+        audio:{
+          input:{
+            transcription:{model:'gpt-4o-mini-transcribe',language:'pt'},
+            turn_detection:{type:'server_vad',prefix_padding_ms:300,silence_duration_ms:850,create_response:false,interrupt_response:false}
+          },
+          output:{voice:'marin'}
+        }
+      }));
+      const answer=await upstream('realtime/calls',{method:'POST',body:form},true);
+      if (!/^v=0\r?\n/.test(answer)) throw new PilotError('O serviço de voz não iniciou a chamada.',502);
+      return {sdp:answer};
+    },
     async audio(input, update) {
       const formats = {'audio/webm':'webm','audio/mp4':'m4a','audio/ogg':'ogg','audio/wav':'wav'};
       const {mime, data} = input || {};

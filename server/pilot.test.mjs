@@ -196,3 +196,21 @@ test('a gravação usa transcrição em português e valida o formato',async()=>
   assert.deepEqual(await engine.audio({mime:'audio/webm',data:'c2FtcGxl'},()=>{}),{text:'Perto do rio.'});
   await assert.rejects(engine.audio({mime:'image/png',data:'c2FtcGxl'},()=>{}),/formato/);
 });
+
+test('a sessão Realtime faz a troca de SDP no servidor com a voz marin e VAD',async()=>{
+  const offer='v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\n';
+  const answer='v=0\r\ns=mock\r\n';
+  const engine=createEngine('test-key',async (url,options)=>{
+    assert.match(url,/\/realtime\/calls$/);
+    assert.equal(options.headers.Authorization,'Bearer test-key');
+    assert.equal(options.body.get('sdp'),offer);
+    const session=JSON.parse(options.body.get('session'));
+    assert.equal(session.type,'realtime');
+    assert.equal(session.audio.output.voice,'marin');
+    assert.equal(session.audio.input.transcription.language,'pt');
+    assert.equal(session.audio.input.turn_detection.create_response,false);
+    return new Response(answer);
+  });
+  assert.deepEqual(await engine.realtime({sdp:offer}),{sdp:answer});
+  await assert.rejects(engine.realtime({sdp:'invalid'}),/preparar o áudio/);
+});
