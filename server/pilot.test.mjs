@@ -40,7 +40,12 @@ test('o roteiro usa o briefing e corrige o texto a partir da revisão',async()=>
     calls.push(body);
     switch(body.text.format.name){
       case 'whizpic_book': return structured(plan);
-      case 'whizpic_review': return structured({accepted:false,issues:[{page:1,issue:'Use o mapa na ação.'}]});
+      case 'whizpic_review': {
+        const {plan:candidate}=JSON.parse(body.input[0].content[0].text);
+        return candidate.pages[0].body===fixed.pages[0].body
+          ? structured({accepted:true,issues:[]})
+          : structured({accepted:false,issues:[{page:1,issue:'Use o mapa na ação.'}]});
+      }
       case 'whizpic_revision': return structured(fixed);
     }
   });
@@ -48,6 +53,8 @@ test('o roteiro usa o briefing e corrige o texto a partir da revisão',async()=>
   assert.equal(result.plan.pages[0].body,fixed.pages[0].body);
   assert.equal(calls[0].input[0].content.filter(item=>item.type==='input_image').length,2);
   assert.match(calls[2].input[0].content.at(-1).text,/Use o mapa na ação/);
+  assert.equal(calls.length,4);
+  assert.deepEqual(result.editorNotes,[]);
 });
 
 test('ilustração separa as fotos da capa, da página anterior e do elenco',async()=>{
@@ -59,6 +66,7 @@ test('ilustração separa as fotos da capa, da página anterior e do elenco',asy
       assert.match(prompt,/foto de referência exclusivamente de P1 \(Lia\)/);
       assert.match(prompt,/foto de referência exclusivamente de P2 \(Davi\)/);
       assert.match(prompt,/manter o mapa dobrado/);
+      assert.ok(prompt.includes(scene.body));
       return Response.json({data:[{b64_json:'/9j/2Q=='}]});
     }
     assert.match(url,/\/responses$/);

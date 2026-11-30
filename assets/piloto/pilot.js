@@ -36,7 +36,7 @@ const newPerson = () => ({name:'',description:'',wardrobe:'',trait:'',photos:[]}
 const emptyDraft = () => ({
   step:0,brief:{title:'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:'realista',count:4,
     premise:'',object:'',habit:'',message:'',consent:false,characters:[newPerson()]},
-  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false,assembly:false,assemblyPage:-1,replacePlan:false
+  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false,assembly:false,assemblyPage:-1,replacePlan:false,reviewStory:false,storyApproved:false
 });
 let draft = emptyDraft();
 let busy = false;
@@ -231,8 +231,8 @@ function magicBook() {
     <p id="work-status" role="status">${esc(progressText||status)}</p>
   </section>
   ${awaiting?`<div class="pilot-actions magic-decision">${button('approve-cover','Aprovar capa e abrir o livro →',{disabled:connection!=='ready'})}</div>
+    ${review===null||review?.length?`<p class="hint">${review===null?'Conferência automática indisponível. Confira a capa antes de aprovar.':esc(review.join(' · '))}</p>`:''}
     <details class="creative-details magic-adjust"><summary>Ajustar a capa</summary><div class="pilot-form">
-    ${review?.length?`<p class="hint">${esc(review.join(' · '))}</p>`:''}
     <label>O que precisa mudar?<textarea data-feedback="-1" rows="2" maxlength="500" placeholder="Ex. Túnica de lã, botas e olhar surpreso para o dragão"></textarea></label>
     <button class="btn small secondary" type="button" data-action="illustrate" data-index="-1" ${connection!=='ready'?'disabled':''}>Refazer capa</button></div></details>`
   :!busy?`<div class="pilot-actions">${button('automatic','Continuar criação',{disabled:connection!=='ready'})}</div>`:''}`;
@@ -260,6 +260,13 @@ function animateWriting() {
 }
 
 function illustrations() {
+  if (awaitingStoryApproval()) {
+    return `<div class="work-progress"><strong>Confira o roteiro antes de ilustrar</strong>
+      <p>Leia a história e ajuste o que precisar. A capa começa depois da sua aprovação.</p></div>
+      ${storyPlan()}
+      <div class="pilot-actions">${button('approve-story','Aprovar roteiro e criar capa',{disabled:busy||connection!=='ready'})}
+      ${button('back','Voltar ao briefing',{secondary:true,disabled:busy})}</div>`;
+  }
   if (draft.assembly) return magicBook();
   const total=draft.brief.count+1;
   const count=indices().filter(index=>draft.images[index]&&!draft.stale[index]).length;
@@ -296,12 +303,14 @@ function finalBook() {
   if (!finished()) return '<p>Complete as ilustrações para abrir o livro.</p>';
   const approved=approvedBook();
   const issues=indices().filter(index=>draft.reviews[index]?.length).length;
+  const unchecked=indices().filter(index=>draft.reviews[index]===null).length;
   return `<div class="pilot-review" id="pilot-reader"></div>
     <div class="pilot-actions">${button('print','Baixar livro em PDF')}
     ${approved?'':button('approve-all','Aprovar livro',{secondary:true})}
     ${button('back','Revisar cenas',{secondary:true})}</div>
     <details class="creative-details magic-adjust"><summary>Gerar uma nova versão</summary>
       <div class="pilot-actions">${button('rebuild','Refazer com o mesmo briefing',{secondary:true,disabled:connection!=='ready'})}</div></details>
+    ${unchecked&&!approved?`<p class="hint">A conferência automática ficou indisponível em ${unchecked} ${unchecked===1?'imagem':'imagens'}. Confira na bancada antes de aprovar.</p>`:''}
     <p class="hint">${approved?'Todas as imagens foram aprovadas neste navegador.':
       issues?`A conferência sinalizou ${issues} ${issues===1?'imagem':'imagens'} para revisão. Você pode abrir a bancada e conferir antes de aprovar.`:'A aprovação registra o aceite do livro neste navegador.'}</p>`;
 }
@@ -323,6 +332,10 @@ const messageHome=document.createComment('Local dos avisos do estúdio');
 editor.before(editorHome);
 message.before(messageHome);
 
+function awaitingStoryApproval() {
+  return draft.reviewStory && !draft.storyApproved && draft.plan && !draft.sourceDirty && !draft.replacePlan;
+}
+
 function narrateCreation() {
   if (!interview) return;
   const title=draft.plan?.title;
@@ -332,6 +345,7 @@ function narrateCreation() {
   if (!title || draft.sourceDirty || draft.replacePlan) {
     return interview.update('plan','Vou transformar a ideia que combinamos em uma história e planejar o que vai aparecer nas ilustrações.');
   }
+  if (awaitingStoryApproval()) return interview.update('story-ready','O roteiro está pronto. Confira se a história está como você imaginou. Quando aprovar, eu começo a capa.');
   if (index<0) {
     if (validCover() && !busy) return interview.update('cover-ready','A capa está pronta. Dê uma olhada e, se gostar, aprove para abrir a primeira página.');
     const cover=draft.plan.cover;
@@ -525,6 +539,7 @@ async function applyResult(pending,result) {
   if (pending.type==='plan') {
     draft.plan=result.plan;
     draft.editorNotes=result.editorNotes || [];
+    draft.storyApproved=false;
     draft.sourceDirty=false;
     draft.replacePlan=false;
     draft.images={};
@@ -624,6 +639,7 @@ async function createCompleteBook() {
   try {
     if (pending) await polling();
     if (!draft.plan || draft.sourceDirty || draft.replacePlan) await run('plan');
+    if (awaitingStoryApproval()) return;
     if (!validCover()) {
       draft.assemblyPage=-1;
       progressText='Ilustrando a capa…';
@@ -776,6 +792,8 @@ document.addEventListener('click',async event=>{
       draft.brief={...draft.brief,...brief,characters:brief.characters.map(person=>({...newPerson(),...person}))};
       changeSource();
       if (create) {
+        draft.reviewStory=true;
+        draft.storyApproved=false;
         mountBook();
         operation(createCompleteBook);
       }
@@ -807,6 +825,10 @@ document.addEventListener('click',async event=>{
     }
     field.focus();
     return;
+  }
+  if (action==='approve-story' && awaitingStoryApproval()) {
+    draft.storyApproved=true;
+    return operation(createCompleteBook);
   }
   if (action==='approve-cover' && validCover() && !draft.sourceDirty) {
     return operation(async()=>{
