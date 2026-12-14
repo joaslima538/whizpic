@@ -1,10 +1,11 @@
 import {createServer} from 'node:http';
-import {timingSafeEqual,randomUUID} from 'node:crypto';
+import {timingSafeEqual,randomUUID,createHmac} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {resolve, extname, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createEngine,PilotError} from './engine.mjs';
+import {createCatalog} from './catalog.mjs';
 
 const types = {
   '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
@@ -37,7 +38,8 @@ async function readBody(req) {
   catch { throw new PilotError('Os dados enviados não puderam ser lidos.'); }
 }
 
-export function createPilotServer({accessCode, engine, root = resolve('dist'), hourlyLimit = 36} = {}) {
+export function createPilotServer({accessCode, engine, root = resolve('dist'), hourlyLimit = 36, adminCode=accessCode, dataDirectory=resolve('data'), studioSessions=false} = {}) {
+  const catalog=createCatalog(dataDirectory,root);
   const jobs = new Map();
   const secret = Buffer.from(accessCode || '');
   let running = 0;
@@ -46,6 +48,53 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
   function authorized(header) {
     const candidate = Buffer.from(header?.startsWith('Bearer ') ? header.slice(7) : '');
     return candidate.length === secret.length && timingSafeEqual(candidate,secret);
+  }
+
+  const adminSecret=Buffer.from(adminCode || '');
+  const sessionSecret=secret.length>=12?secret:Buffer.from(randomUUID());
+  const cookie=(req,name)=>req.headers.cookie?.split(/;\s*/).find(part=>part.startsWith(name+'='))?.slice(name.length+1);
+  function signature(value) { return createHmac('sha256',sessionSecret).update(value).digest('hex'); }
+  function session(req,role) {
+    const value=cookie(req,'whiz_'+role)||'';
+    const parts=value.split('.');
+    const [id,expiry,tag]=parts;
+    if (parts.length!==3 || !/^[a-f0-9]{64}$/.test(tag) || Number(expiry)<=Date.now()) return '';
+    return timingSafeEqual(Buffer.from(tag),Buffer.from(signature(role+'.'+id+'.'+expiry)))?id:'';
+  }
+  function startSession(req,res,role) {
+    const id=randomUUID();
+    const value=id+'.'+(Date.now()+8*3600_000);
+    const secure=req.socket.encrypted || req.headers['x-forwarded-proto']==='https';
+    res.setHeader('Set-Cookie',`whiz_${role}=${value}.${signature(role+'.'+value)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${secure?'; Secure':''}`);
+  }
+  let adminAttempts=[];
+  async function catalogAPI(req,res,path) {
+    const admin=session(req,'admin');
+    if (path==='/api/admin/session' && req.method==='POST') {
+      if (adminSecret.length<12) throw new PilotError('Configure WHIZPIC_ADMIN_CODE com pelo menos 12 caracteres.',503);
+      adminAttempts=adminAttempts.filter(time=>Date.now()-time<60000);
+      if (adminAttempts.length>=12) throw new PilotError('Aguarde um minuto para tentar novamente.',429);
+      adminAttempts.push(Date.now());
+      const {code}=await readBody(req);
+      const candidate=Buffer.from(typeof code==='string'?code:'');
+      if (candidate.length!==adminSecret.length || !timingSafeEqual(candidate,adminSecret)) throw new PilotError('Código administrativo inválido.',401);
+      startSession(req,res,'admin');
+      return json(res,200,{authorized:true});
+    }
+    if (path.startsWith('/api/admin/') && !admin) throw new PilotError('Entre como administrador.',401);
+    if (path==='/api/admin/collections' && req.method==='GET') return json(res,200,await catalog.list(true));
+    if (path==='/api/admin/collections' && req.method==='POST') return json(res,201,await catalog.add(await readBody(req)));
+    const toggle=/^\/api\/admin\/collections\/([a-z0-9-]+)$/.exec(path);
+    if (toggle && req.method==='PATCH') return json(res,200,await catalog.toggle(toggle[1],(await readBody(req)).active));
+    if (path==='/api/collections' && req.method==='GET') return json(res,200,await catalog.list());
+    const match=/^\/api\/collections\/([a-z0-9-]+)\/pdf$/.exec(path);
+    if (match && req.method==='GET') {
+      const file=await catalog.pdf(await catalog.get(match[1],Boolean(admin)));
+      res.writeHead(200,{'Content-Type':'application/pdf','Content-Length':file.length,'Cache-Control':'no-store',
+        'Content-Security-Policy':"sandbox",'X-Content-Type-Options':'nosniff'});
+      return res.end(file);
+    }
+    return json(res,404,{error:'Etapa não encontrada.'});
   }
 
   function expire() {
@@ -59,14 +108,20 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
   const cleanup = setInterval(expire,60000).unref();
 
   async function api(req, res, path) {
-    const ready = Boolean(engine && secret.length >= 12);
+    const ready = Boolean(engine && (studioSessions || secret.length >= 12));
     if (!ready) return json(res,503,{ready:false,error:'Conecte o provedor de IA e configure uma chave de acesso ao piloto.'});
-    if (!authorized(req.headers.authorization)) return json(res,401,{ready:true,error:'Informe a chave de acesso do piloto.'});
+    const bearer=secret.length>=12 && authorized(req.headers.authorization);
+    const owner=bearer?'legacy':session(req,'guest') || session(req,'admin');
+    if (studioSessions && !owner && path==='/api/pilot/status' && req.method==='GET') {
+      startSession(req,res,'guest');
+      return json(res,200,{ready:true,authorized:true});
+    }
+    if (!owner) return json(res,401,{ready:true,error:'Informe a chave de acesso do piloto.'});
     if (path === '/api/pilot/status' && req.method === 'GET') return json(res,200,{ready:true,authorized:true});
     const match = /^\/api\/pilot\/jobs\/([a-f0-9-]{36})$/.exec(path);
     if (match && ['GET','DELETE'].includes(req.method)) {
       const job = jobs.get(match[1]);
-      if (!job) return json(res,404,{error:'Esta tarefa expirou. Você pode iniciar a etapa novamente.'});
+      if (!job || job.owner!==owner) return json(res,404,{error:'Esta tarefa expirou. Você pode iniciar a etapa novamente.'});
       if (req.method === 'DELETE') {
         if (job.state === 'running') return json(res,409,{error:'A geração ainda está em andamento.'});
         jobs.delete(match[1]);
@@ -80,6 +135,11 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     if (running >= 2 || jobs.size >= 32) throw new PilotError('O piloto está ocupado. Aguarde um momento e tente novamente.',429);
     if (starts.length >= hourlyLimit) throw new PilotError('O limite de gerações desta hora foi atingido.',429);
     const input = await readBody(req);
+    let source;
+    if (operation==='plan' && input?.collectionId) {
+      const item=await catalog.get(input.collectionId);
+      source={title:item.title,pdf:await catalog.pdf(item)};
+    }
     // Recheck after consuming the request body so slow uploads cannot bypass the limits.
     expire();
     if (running >= 2 || jobs.size >= 32 || starts.length >= hourlyLimit) throw new PilotError('O limite de gerações foi atingido. Tente novamente mais tarde.',429);
@@ -93,12 +153,12 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       }
     }
     const id = randomUUID();
-    const job = {state:'running',stage:'Recebendo o pedido'};
+    const job = {owner,state:'running',stage:'Recebendo o pedido'};
     jobs.set(id,job);
     starts.push(Date.now());
     running++;
     json(res,202,{id});
-    Promise.resolve().then(()=>engine[operation](input,stage=>{job.stage=stage;})).then(result=>{
+    Promise.resolve().then(()=>engine[operation](input,stage=>{job.stage=stage;},source)).then(result=>{
       job.state='done';
       job.result=result;
     },error=>{
@@ -114,6 +174,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     try {
       const pathname = new URL(req.url,'http://localhost').pathname;
       if (pathname === '/healthz' && req.method === 'GET') return json(res,200,{ok:true});
+      if (pathname.startsWith('/api/admin/') || pathname.startsWith('/api/collections')) return await catalogAPI(req,res,pathname);
       if (pathname.startsWith('/api/pilot/')) return await api(req,res,pathname);
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res,405,{error:'Método inválido.'});
       const relative = decodeURIComponent(pathname).replace(/^\/+/, '');
@@ -146,7 +207,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const apiKey=process.env.OPENAI_API_KEY;
   const limit=Number(process.env.PILOT_HOURLY_LIMIT || 36);
   const server=createPilotServer({
-    accessCode:process.env.WHIZPIC_PILOT_CODE,engine:apiKey ? createEngine(apiKey) : null,
+    accessCode:process.env.WHIZPIC_PILOT_CODE,adminCode:process.env.WHIZPIC_ADMIN_CODE || process.env.WHIZPIC_PILOT_CODE,
+    studioSessions:true,dataDirectory:resolve(process.env.WHIZPIC_DATA_DIR || 'data'),engine:apiKey ? createEngine(apiKey) : null,
     hourlyLimit:Number.isSafeInteger(limit) && limit>0 ? limit : 36
   });
   server.listen(Number(process.env.PORT || 4260),'0.0.0.0',()=>console.log('WhizPic Studio pronto.'));

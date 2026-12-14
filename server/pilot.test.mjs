@@ -1,4 +1,7 @@
 import {test} from 'node:test';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {createEngine,validateBrief} from './engine.mjs';
 import {createPilotServer} from './index.mjs';
@@ -67,6 +70,8 @@ test('ilustração separa as fotos da capa, da página anterior e do elenco',asy
       assert.match(prompt,/foto de referência exclusivamente de P2 \(Davi\)/);
       assert.match(prompt,/manter o mapa dobrado/);
       assert.ok(prompt.includes(scene.body));
+      assert.match(prompt,/Nunca mantenha o sorriso da foto se a cena pedir outra reação/);
+      assert.match(prompt,/rosto infantil com acabamento fotográfico natural/);
       return Response.json({data:[{b64_json:'/9j/2Q=='}]});
     }
     assert.match(url,/\/responses$/);
@@ -236,4 +241,39 @@ test('a pergunta inicial é enviada ao sintetizador como texto a ser lido',async
     return new Response(Buffer.from('sample'));
   });
   assert.deepEqual(await engine.speech({text}),{audio:'c2FtcGxl'});
+});
+
+test('publicação de coleções exige sessão administrativa e personalização usa o PDF ativo',async()=>{
+  const dataDirectory=await mkdtemp(join(tmpdir(),'whizpic-catalog-'));
+  const pdf=Buffer.from('%PDF-1.4\n%%EOF\n');
+  const engine={plan:async(input,_update,source)=>({title:source.title,pdf:source.pdf.toString()})};
+  const server=createPilotServer({studioSessions:true,adminCode:'catalog-test-admin',engine,dataDirectory});
+  try {
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const origin=`http://127.0.0.1:${server.address().port}/api/`;
+    const send=(path,body,cookie,method='POST')=>fetch(origin+path,{
+      method,headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(body)
+    });
+    const record={title:'A estreia do Matheus',pdf:pdf.toString('base64'),active:true};
+    assert.equal((await send('admin/collections',record)).status,401);
+    const auth=await send('admin/session',{code:'catalog-test-admin'});
+    const admin=auth.headers.get('set-cookie').split(';')[0];
+    const created=await send('admin/collections',record,admin);
+    assert.equal(created.status,201);
+    const {id}=await created.json();
+    assert.deepEqual(Buffer.from(await (await fetch(origin+'collections/'+id+'/pdf')).arrayBuffer()),pdf);
+    const getGuest=async()=>((await fetch(origin+'pilot/status')).headers.get('set-cookie').split(';')[0]);
+    const guest=await getGuest();
+    const result=await send('pilot/plan',{...brief,collectionId:id},guest);
+    assert.equal(result.status,202);
+    const job='pilot/jobs/'+(await result.json()).id;
+    assert.equal((await fetch(origin+job,{headers:{Cookie:await getGuest()}})).status,404);
+    assert.equal((await (await fetch(origin+job,{headers:{Cookie:guest}})).json()).result.pdf,pdf.toString());
+    assert.equal((await send('admin/collections/'+id,{active:false},admin,'PATCH')).status,200);
+    assert.equal((await fetch(origin+'collections/'+id+'/pdf')).status,404);
+    assert.equal((await send('pilot/plan',{...brief,collectionId:id},guest)).status,404);
+  } finally {
+    await new Promise(resolve=>server.close(resolve));
+    await rm(dataDirectory,{recursive:true,force:true});
+  }
 });

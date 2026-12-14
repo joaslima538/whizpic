@@ -1,6 +1,8 @@
-const CACHE = 'whizpic-studio-12';
+const CACHE = 'whizpic-studio-13';
 const files = [
   './index.html','./style.css','./app.js','./reader.js','./stories.js','./manifest.webmanifest',
+  './assets/piloto/studio.js','./assets/piloto/studio.css','./assets/piloto/pilot.css','./assets/piloto/panel.html',
+  './assets/piloto/pilot.js','./assets/piloto/cover.js','./assets/piloto/book-pdf.js','./assets/piloto/interview.js','./assets/piloto/voice.js','./assets/piloto/realtime-voice.js',
   './assets/kingdom.webp','./assets/castle.webp','./assets/space.webp','./assets/dino.webp','./assets/forest.webp',
   './assets/icon-192.png','./assets/icon-512.png','./assets/fonts/plus-jakarta-sans-latin-wght-normal.woff2'
 ];

@@ -4,13 +4,14 @@ import {bookPDF} from './book-pdf.js';
 import {dictation} from './voice.js';
 import {openInterview} from './interview.js';
 
-const editor = document.querySelector('#editor');
-const stepsNode = document.querySelector('#steps');
-const summary = document.querySelector('#summary');
-const message = document.querySelector('#message');
-const cropDialog=document.querySelector('#crop-dialog');
-const cropForm=document.querySelector('#crop-form');
-const cropCanvas=document.querySelector('#crop-preview');
+export async function mountPilot(root, {draftKey='current', collection, admin=false, publish}={}) {
+const editor = root.querySelector('#editor');
+const stepsNode = root.querySelector('#steps');
+const summary = root.querySelector('#summary');
+const message = root.querySelector('#message');
+const cropDialog=root.querySelector('#crop-dialog');
+const cropForm=root.querySelector('#crop-form');
+const cropCanvas=root.querySelector('#crop-preview');
 let cropping;
 const labels = [
   ['Universo','<circle cx="12" cy="12" r="8"/><path d="M4 12h16m-8-8a13 13 0 0 1 0 16 13 13 0 0 1 0-16Z"/>'],
@@ -34,15 +35,13 @@ const fields = [
 ];
 const newPerson = () => ({name:'',description:'',wardrobe:'',trait:'',photos:[]});
 const emptyDraft = () => ({
-  step:0,brief:{title:'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:'realista',count:4,
-    premise:'',object:'',habit:'',message:'',consent:false,characters:[newPerson()]},
-  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false,assembly:false,assemblyPage:-1,replacePlan:false,reviewStory:false,storyApproved:false
+  step:collection?1:0,brief:{title:collection?.title||'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:'realista',count:4,
+    premise:collection?`Personalizar a aventura da Coleção WhizPic: ${collection.title}. Preserve o enredo e o desfecho do livro original.`:'',object:'',habit:'',message:'',consent:false,characters:[newPerson()]},
+  plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false,assembly:false,assemblyPage:-1,replacePlan:false,reviewStory:true,storyApproved:false
 });
 let draft = emptyDraft();
 let busy = false;
 let connection = 'checking';
-let accessCode = '';
-try { accessCode = sessionStorage.getItem('whizpic-pilot-access') || ''; } catch {}
 let saveTimer;
 let noticeTimer;
 let selectedImage=-1;
@@ -61,7 +60,7 @@ const database = new Promise((resolve,reject) => {
 async function load() {
   const db = await database;
   return new Promise((resolve,reject)=>{
-    const request = db.transaction('project').objectStore('project').get('current');
+    const request = db.transaction('project').objectStore('project').get(draftKey);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
@@ -73,7 +72,7 @@ async function persist() {
     const db = await database;
     await new Promise((resolve,reject)=>{
       const transaction = db.transaction('project','readwrite');
-      transaction.objectStore('project').put(draft,'current');
+      transaction.objectStore('project').put(draft,draftKey);
       transaction.oncomplete = resolve;
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error);
@@ -104,8 +103,8 @@ const maxStep = () => finished() ? 4 : draft.auto || (draft.plan && !draft.sourc
 const hasPhoto = () => draft.brief.characters.some(person=>person.photos.length>0);
 
 const themes = [
-  ['Aventura','Dragões e travessias','universos/aventura.webp'],['Fantasia','Um mundo encantado','universos/fantasia.webp'],
-  ['Natal','Uma noite cheia de luz','universos/natal.webp'],['Mistério','Siga uma pista','universos/misterio.webp'],
+  ['Aventura','Dragões e travessias','/assets/piloto/universos/aventura.webp'],['Fantasia','Um mundo encantado','/assets/piloto/universos/fantasia.webp'],
+  ['Natal','Uma noite cheia de luz','/assets/piloto/universos/natal.webp'],['Mistério','Siga uma pista','/assets/piloto/universos/misterio.webp'],
   ['Cotidiano','⌂'],['Natureza','❋'],['Educativo','✎'],['Vikings','◇']
 ];
 const choices=(field, values, current, visuals=false)=>`<div class="creative-choices ${visuals?'visual-choices':''}">${values.map(([value,label,description,art])=>
@@ -128,9 +127,7 @@ function basic() {
     <fieldset class="creative-field"><legend>Escolha um universo</legend>
     ${choices('theme',themes.slice(0,4).map(([name,description,art])=>[name,name,description,art]),b.theme,true)}
     ${choices('theme',themes.slice(4).map(([name,icon])=>[name,`${icon} ${name}`]),b.theme)}</fieldset>
-    <fieldset class="creative-field"><legend>Direção visual</legend>
-    ${choices('style',[['realista','Fotorealista','Luz e expressões naturais','../natal/page-2.webp'],
-      ['ilustrado','Guache','Pinceladas e cores vivas','../forest.webp']],b.style,true)}</fieldset>
+    <p class="studio-art-note"><strong>Realismo WhizPic</strong> · Rostos naturais em um mundo ilustrado em 3D.</p>
     <div class="pilot-grid">
       ${select('readingAge','Idade de leitura',b.readingAge??'',[['','Usar faixa etária'],...Array.from({length:9},(_,index)=>[index+2,`${index+2} anos`])])}
       ${select('audience','Para quem é o livro?',b.audience,[['2–5','2 a 5 anos'],['6–10','6 a 10 anos']])}
@@ -150,7 +147,7 @@ function references() {
     <label>Traços do rosto e do cabelo <small>Opcional quando há foto</small><textarea data-person="${index}" data-field="description" rows="2" maxlength="320" placeholder="Ex. Cachos curtos, olhos castanhos e sardas.">${esc(person.description)}</textarea></label>
     <label>Figurino da história <small>Opcional. Sem preferência, o estúdio desenha o traje para cada cena.</small><input data-person="${index}" data-field="wardrobe" maxlength="200" value="${esc(person.wardrobe)}" placeholder="Ex. Túnica de linho, colete de couro e botas numa vila de dragões."></label>
     <label>O que essa criança faz muito bem?<input data-person="${index}" data-field="trait" maxlength="130" value="${esc(person.trait)}" placeholder="Ex. Desenha mapas de todos os caminhos"></label>
-    <label>Adicionar referências <small>Até 2 por personagem. Prefira um recorte do rosto com o cabelo visível e boa luz. O roteiro define pose, expressão e roupa.</small><input data-photos="${index}" type="file" accept="image/jpeg,image/png,image/webp" multiple ${person.photos.length===2?'disabled':''}></label>
+    <label>Adicionar referências <small>Até 2 por personagem. Use boa luz e deixe o cabelo visível. Se tiver uma segunda foto, prefira uma expressão neutra em outro ângulo.</small><input data-photos="${index}" type="file" accept="image/jpeg,image/png,image/webp" multiple ${person.photos.length===2?'disabled':''}></label>
     <div class="reference-list">${person.photos.map((photo,p)=>`<div class="reference-item"><img src="${esc(photo.url)}" alt="Referência ${p+1} da personagem ${index+1}">
       <p>${photo.width} × ${photo.height}px · ${esc(photo.note)}</p>
       <button type="button" class="text-link" data-action="crop-photo" data-person-index="${index}" data-photo-index="${p}">Recortar rosto</button>
@@ -305,7 +302,7 @@ function finalBook() {
   const issues=indices().filter(index=>draft.reviews[index]?.length).length;
   const unchecked=indices().filter(index=>draft.reviews[index]===null).length;
   return `<div class="pilot-review" id="pilot-reader"></div>
-    <div class="pilot-actions">${button('print','Baixar livro em PDF')}
+    <div class="pilot-actions">${button('print','Baixar livro em PDF')} ${admin?button('publish-collection','Salvar na coleção',{secondary:true,disabled:busy}):''}
     ${approved?'':button('approve-all','Aprovar livro',{secondary:true})}
     ${button('back','Revisar cenas',{secondary:true})}</div>
     <details class="creative-details magic-adjust"><summary>Gerar uma nova versão</summary>
@@ -317,11 +314,10 @@ function finalBook() {
 
 function renderSummary() {
   const ready=connection==='ready';
-  summary.innerHTML=`<h3>Seu projeto</h3><dl><dt>Título</dt><dd>${esc(draft.plan?.title||draft.brief.title||'Em definição')}</dd><dt>Páginas</dt><dd>${draft.brief.count} + capa</dd><dt>Elenco</dt><dd>${draft.brief.characters.length}</dd><dt>Arte</dt><dd>${draft.brief.style==='realista'?'Fotorealista':'Guache'}</dd></dl>
-    <div class="connection" data-ready="${ready}"><strong>${ready?'Motor conectado':connection==='access'?'Acesso ao piloto':connection==='checking'?'Verificando o motor':'Motor indisponível neste endereço'}</strong>
-    <p>${ready?'Texto e imagens são gerados sob demanda.':connection==='access'?'Use a chave de acesso para gerar.':connection==='checking'?'Aguarde um instante.':'Você pode preencher o briefing e folhear um livro de exemplo.'}</p></div>
-    ${connection==='access'?'<form class="pilot-form" id="connection-form"><label>Chave de acesso<input name="code" type="password" autocomplete="off" required maxlength="256"></label><button class="btn small" type="submit">Conectar</button></form>':''}
-    <a class="text-link prototype-link" href="../natal/">Ver exemplo de livro finalizado →</a>
+  summary.innerHTML=`<h3>Seu projeto</h3><dl><dt>Título</dt><dd>${esc(draft.plan?.title||draft.brief.title||'Em definição')}</dd><dt>Páginas</dt><dd>${draft.brief.count} + capa</dd><dt>Elenco</dt><dd>${draft.brief.characters.length}</dd><dt>Arte</dt><dd>Realismo WhizPic</dd></dl>
+    <div class="connection" data-ready="${ready}"><strong>${ready?'Motor conectado':connection==='checking'?'Verificando o motor':'Motor indisponível neste endereço'}</strong>
+    <p>${ready?'Texto e imagens são gerados sob demanda.':connection==='checking'?'Aguarde um instante.':'Você pode preencher o briefing e folhear um livro de exemplo.'}</p></div>
+    <a class="text-link prototype-link" href="/assets/natal/">Ver exemplo de livro finalizado →</a>
     ${button('reset','Limpar rascunho',{secondary:true,disabled:busy||Boolean(draft.pending)})}`;
 }
 
@@ -394,7 +390,7 @@ function render() {
   narrateCreation();
   if (step===4 && finished()) {
     const pages=draft.plan.pages.map((page,index)=>({title:page.heading,body:page.body,image:draft.images[index],alt:page.setting}));
-    const host=document.querySelector('#pilot-reader');
+    const host=root.querySelector('#pilot-reader');
     const book={title:draft.plan.title,coverArt:draft.images[-1],
       spreads:Array.from({length:pages.length/2},(_,index)=>pages.slice(index*2,index*2+2))};
     coverWithTitle().then(url=>{
@@ -407,8 +403,8 @@ async function connect() {
   connection='checking';
   renderSummary();
   try {
-    const status=await fetch('/api/pilot/status',{headers:{Authorization:`Bearer ${accessCode}`},cache:'no-store'});
-    connection=status.ok?'ready':status.status===401?'access':'offline';
+    const status=await fetch('/api/pilot/status',{cache:'no-store'});
+    connection=status.ok?'ready':'offline';
   } catch { connection='offline'; }
   render();
 }
@@ -425,7 +421,7 @@ async function setStep(step) {
   draft.step=step;
   await persist();
   render();
-  const heading=document.querySelector('#step-title');
+  const heading=root.querySelector('#step-title');
   heading.scrollIntoView({block:'nearest'});
   heading.focus({preventScroll:true});
 }
@@ -496,7 +492,7 @@ cropForm.addEventListener('submit',event=>{
 cropDialog.addEventListener('close',()=>{cropping=null;});
 
 function briefForAPI() {
-  return {...draft.brief,characters:draft.brief.characters.map(({name,description,wardrobe,trait,photos})=>({name,description,wardrobe,trait,photos:photos.map(photo=>photo.url)}))};
+  return {...draft.brief,style:'realista',...(collection?{collectionId:collection.id}:{}),characters:draft.brief.characters.map(({name,description,wardrobe,trait,photos})=>({name,description,wardrobe,trait,photos:photos.map(photo=>photo.url)}))};
 }
 
 function prerequisites() {
@@ -508,11 +504,11 @@ function prerequisites() {
 
 async function api(path,options={}) {
   const response=await fetch('/api/pilot/'+path,{...options,headers:{
-    Authorization:`Bearer ${accessCode}`,...(options.body?{'Content-Type':'application/json'}:{})
+    ...(options.body?{'Content-Type':'application/json'}:{})
   },cache:'no-store'});
   const payload=await response.json().catch(()=>({}));
   if (!response.ok) {
-    if (response.status===401) connection='access';
+    if (response.status===401) connection='offline';
     throw Object.assign(new Error(payload.error||'Não foi possível acessar o motor.'),{status:response.status});
   }
   return payload;
@@ -577,7 +573,7 @@ async function polling() {
         throw new Error(status.error||'A geração não foi concluída.');
       }
       progressText=status.stage||'Processando…';
-      const workStatus=document.querySelector('#work-status');
+      const workStatus=root.querySelector('#work-status');
       if (workStatus) workStatus.textContent=progressText;
       else notice(progressText,false,true);
       await new Promise(resolve=>setTimeout(resolve,2500));
@@ -598,6 +594,8 @@ async function run(type,index,feedback='') {
     const visualReference=async url=>url ? (await compress(await (await fetch(url)).blob())).url : undefined;
     body={brief,plan:draft.plan,index,feedback,
       anchor:index>=0?await visualReference(draft.images[-1]):undefined,
+      continuityImage:index>0 && !draft.stale[index-1] && Array.isArray(draft.reviews[index-1]) && !draft.reviews[index-1].length
+        ?await visualReference(draft.images[index-1]):undefined,
       previousImage:await visualReference(draft.images[index])};
   }
   const job=await api(type,{method:'POST',body:JSON.stringify(body)});
@@ -759,24 +757,14 @@ editor.addEventListener('change',async event=>{
   render();
 });
 
-summary.addEventListener('submit',async event=>{
-  if (event.target.id!=='connection-form') return;
-  event.preventDefault();
-  accessCode=String(new FormData(event.target).get('code')).trim();
-  try { sessionStorage.setItem('whizpic-pilot-access',accessCode); } catch {}
-  await connect();
-  if (connection==='access') notice('A chave de acesso está incorreta.',true);
-  if (connection==='ready' && (draft.pending||draft.auto)) operation(draft.auto?createCompleteBook:polling);
-});
-
-document.addEventListener('click',async event=>{
+root.addEventListener('click',async event=>{
   const target=event.target.closest('[data-action]');
   if (!target) return;
   const {action}=target.dataset;
   if (busy && action!=='select-image') return;
   const index=Number(target.dataset.index);
   if (action==='interview') {
-    interview=openInterview({brief:draft.brief,request:voiceRequest,compress,escape:esc,
+    interview=openInterview({host:root,brief:draft.brief,request:voiceRequest,compress,escape:esc,
       mount(slot) { slot.append(editor,message); },
       onClose() {
         editorHome.after(editor);
@@ -884,6 +872,9 @@ document.addEventListener('click',async event=>{
     draft.approved[index]=!draft.approved[index]; await persist(); render();
   }
   if (action==='resume') return operation(draft.auto?createCompleteBook:polling);
+  if (action==='publish-collection' && admin && finished()) return operation(async()=>{
+    await publish(draft.plan.title,await bookPDF(draft.plan,draft.images));
+  });
   if (action==='print') return downloadBook(target);
 });
 
@@ -893,3 +884,6 @@ if (draft.step>maxStep()) draft.step=maxStep();
 render();
 await connect();
 if ((draft.pending||draft.auto) && connection==='ready') operation(draft.auto?createCompleteBook:polling);
+
+return {leave:()=>interview?.close()};
+}

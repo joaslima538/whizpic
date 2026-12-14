@@ -1,5 +1,7 @@
 import {worlds, buildStory, exampleStory} from './stories.js';
 import {mountReader} from './reader.js';
+import {mountPilot} from './assets/piloto/pilot.js';
+import {adminPanel,platformAPI,saveCollection} from './assets/piloto/studio.js';
 
 const site = document.querySelector('#site');
 const modal = document.querySelector('#modal');
@@ -10,6 +12,7 @@ const collection = Object.keys(worlds);
 const labels = ['Personagem', 'História', 'Dedicatória'];
 const tabs = [
   ['home', 'Início', '<path d="m3 10 9-7 9 7v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 21v-6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v6"/>'],
+  ['create', 'Crie do Zero', '<path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/>'],
   ['collection', 'Coleção', '<path d="M12 6.5C9.5 4.6 6.5 4 3 5v14c3.5-1 6.5-.4 9 1.5 2.5-1.9 5.5-2.5 9-1.5V5c-3.5-1-6.5-.4-9 1.5zm0 0v14"/><path d="M6 9.5c1-.1 2 .1 3 .5m6 0c1-.4 2-.6 3-.5"/>'],
   ['library', 'Meus livros', '<rect x="3.5" y="4.5" width="5" height="15" rx="1"/><rect x="8.5" y="4.5" width="5" height="15" rx="1"/><path d="m14.3 6.3 3.5-1.2a1 1 0 0 1 1.3.6l3.6 11.4a1 1 0 0 1-.6 1.2l-3.5 1.2a1 1 0 0 1-1.2-.6L13.7 7.6a1 1 0 0 1 .6-1.3zM5.9 8h.2m4.8 0h.2"/>'],
   ['orders', 'Pedidos', '<path d="m12 3 8.5 4.8v8.4L12 21l-8.5-4.8V7.8L12 3zm-8.5 4.8 8.5 4.8 8.5-4.8M12 12.6V21M7.8 5.4l8.5 4.8"/>'],
@@ -57,16 +60,16 @@ function buttonsForBook(book) {
     : `<a class="btn small secondary" href="#/book/${book.id}">Abrir livro <span aria-hidden="true">→</span></a>`;
 }
 
-function collectionCards(app = false) {
+function collectionCards() {
   return collection.map(world => {
     const item = worlds[world];
     return `<article class="collection-card" style="--tint:${item.color}">
-      <button type="button" class="cover-button" data-action="${app ? 'catalog-preview' : 'sample'}" data-world="${world}" aria-label="Folhear ${item.title}">
+      <button type="button" class="cover-button" data-action="sample" data-world="${world}" aria-label="Folhear ${item.title}">
         <img src="${coverUrl(world)}" alt="" loading="lazy">
         <span class="cover-open" aria-hidden="true">→</span>
       </button>
       <div class="card-copy"><span class="category">${item.category}</span><h3>${item.title}</h3><p>${item.description}</p>
-       <button class="text-link" data-action="start" data-mode="collection" data-world="${world}">Personalizar <span aria-hidden="true">→</span></button>
+       <a class="text-link" href="#/collection">Explorar coleção →</a>
       </div>
     </article>`;
   }).join('');
@@ -97,7 +100,7 @@ function landing() {
         <div class="section-heading reveal"><div><p class="kicker">ESCOLHA COMO COMEÇAR</p><h2>Duas formas de contar<br> uma grande história.</h2></div><p>O mundo pode nascer de uma ideia sua ou de uma aventura que já preparamos. Em ambos, quem vive a história é sua criança.</p></div>
         <div class="way-grid reveal">
           <article class="way way-collection"><span class="way-icon" aria-hidden="true">▤</span><div><h3>Coleção WhizPic</h3><p>Escolha uma aventura e personalize com nome, foto e dedicatória.</p><a class="text-link" href="#aventuras">Explorar coleção →</a></div></article>
-          <article class="way way-custom"><span class="way-icon" aria-hidden="true">✦</span><div><h3>Crie do zero</h3><p>Traga uma ideia, uma memória ou um universo inventado. A Whiz ajuda a montar a história.</p><a class="text-link" href="assets/piloto/">Começar do zero →</a></div></article>
+          <article class="way way-custom"><span class="way-icon" aria-hidden="true">✦</span><div><h3>Crie do zero</h3><p>Traga uma ideia, uma memória ou um universo inventado. A Whiz ajuda a montar a história.</p><a class="text-link" href="#/create">Começar do zero →</a></div></article>
         </div>
       </section>
       <section class="collection-section" id="aventuras"><div class="wrap">
@@ -154,7 +157,7 @@ function shell(active, markup) {
   const name = escapeHtml(state.account.name);
   const nav = appNav(active);
   site.innerHTML = `<div class="app-shell">
-    <aside class="sidebar"><a href="#/home" aria-label="WhizPic, início do estúdio">${brand}</a><nav aria-label="Estúdio">${nav}</nav><a class="back-site" href="#/">${navIcon(backPath)} Voltar ao site</a></aside>
+    <aside class="sidebar"><a href="#/home" aria-label="WhizPic, início do estúdio">${brand}</a><nav aria-label="Estúdio">${nav}</nav><a class="studio-admin-link" href="#/admin">Administração</a><a class="back-site" href="#/">${navIcon(backPath)} Voltar ao site</a></aside>
     <div class="app-body"><header class="app-header"><a class="mobile-brand" href="#/home">${brand}</a><span class="desktop-header">Estúdio WhizPic</span><a class="user-link" href="#/profile"><span class="avatar" aria-hidden="true">${name[0] || 'W'}</span><span>${name}</span></a></header>
     <main id="main" class="app-main">${markup}</main></div>
     <nav class="mobile-nav" aria-label="Estúdio no celular">${nav}</nav>
@@ -181,7 +184,7 @@ function auth(login) {
 function choose() {
   return `<div class="app-heading"><p class="kicker">NOVO LIVRO</p><h1>Como começa sua história?</h1></div>
     <div class="choose-grid"><article class="way way-collection"><img src="assets/castle.webp" alt=""><div><h2>Coleção WhizPic</h2><p>Uma aventura pronta para receber sua personagem.</p><a class="btn" href="#/collection">Escolher aventura →</a></div></article>
-    <article class="way way-custom"><img src="assets/space.webp" alt=""><div><h2>Crie do zero</h2><p>Invente o cenário, escolha o que acontece e conte com a ajuda da Whiz.</p><a class="btn" href="assets/piloto/">Começar do zero →</a></div></article></div>`;
+    <article class="way way-custom"><img src="assets/space.webp" alt=""><div><h2>Crie do zero</h2><p>Invente o cenário, escolha o que acontece e conte com a ajuda da Whiz.</p><a class="btn" href="#/create">Começar do zero →</a></div></article></div>`;
 }
 
 function bookCards(books) {
@@ -195,15 +198,81 @@ function home() {
   const name = escapeHtml(state.account.name.split(' ')[0]);
   shell('home', `<div class="dashboard-hero"><div><p class="kicker">SEU ESTÚDIO</p><h1>Olá, ${name}!</h1><p>Qual história vamos contar hoje?</p><a class="btn" href="#/new">Criar novo livro →</a></div><img src="assets/kingdom.webp" alt=""></div>
     <div class="app-section-head"><h2>Meus livros</h2><a class="text-link" href="#/library">Ver estante →</a></div>${bookCards(personalBooks().slice(0,3))}
-    <div class="app-section-head"><h2>Explore a coleção</h2><a class="text-link" href="#/collection">Ver coleção →</a></div><div class="collection-grid">${collectionCards(true)}</div>`);
+    <div class="app-section-head"><h2>Explore a coleção</h2><a class="text-link" href="#/collection">Ver coleção →</a></div><div class="collection-grid" id="studio-catalog"></div>`);
+  renderCatalog(site.querySelector('#studio-catalog'),true);
 }
 
 function library() {
   shell('library', `<div class="app-heading row-heading"><div><p class="kicker">SUA ESTANTE</p><h1>Meus livros</h1></div><a class="btn" href="#/new">Criar novo livro <span aria-hidden="true">✦</span></a></div>${bookCards(personalBooks())}`);
 }
 
+async function renderCatalog(host,limited=false) {
+  host.innerHTML='<p role="status">Carregando histórias…</p>';
+  try {
+    const books=await platformAPI('collections');
+    host.innerHTML=(limited?books.slice(0,3):books).map(book=>`<article class="studio-book">
+      ${book.cover?`<img src="${escapeHtml(book.cover)}" alt="">`:'<div class="studio-book-placeholder" aria-hidden="true">✦</div>'}
+      <div><h3>${escapeHtml(book.title)}</h3><a class="btn small" href="#/create/${escapeHtml(book.id)}">Personalizar</a>
+      <button class="text-link" type="button" data-catalog-preview="${escapeHtml(book.pdf)}" data-book-title="${escapeHtml(book.title)}">Ver livro</button></div></article>`).join('')
+      || '<p>A coleção ganha novos livros em breve.</p>';
+    host.addEventListener('click',event=>{
+      const button=event.target.closest('[data-catalog-preview]');
+      if (!button) return;
+      const url=escapeHtml(button.dataset.catalogPreview);
+      showModal(escapeHtml(button.dataset.bookTitle),`<iframe class="studio-pdf-preview" src="${url}" title="Prévia do livro"></iframe>
+        <p><a class="text-link" href="${url}" target="_blank" rel="noopener">Abrir PDF</a></p>`);
+    });
+  } catch(error) {
+    host.innerHTML=`<p role="alert">${escapeHtml(error.message)}</p>`;
+  }
+}
+
 function catalog() {
-  shell('collection', `<div class="app-heading"><p class="kicker">COLEÇÃO WHIZPIC</p><h1>Escolha uma aventura</h1><p>Folheie um exemplo e depois personalize com os detalhes da sua criança.</p></div><div class="collection-grid">${collectionCards(true)}</div>`);
+  shell('collection',`<div class="studio-heading"><h1>Coleção WhizPic</h1><p>Escolha uma aventura pronta para personalizar.</p></div><div class="collection-grid" id="studio-catalog"></div>`);
+  renderCatalog(site.querySelector('#studio-catalog'));
+}
+
+const pilotViews=new Map();
+let activePilot;
+async function openPilot(id,admin=false) {
+  shell(admin?'admin':id?'collection':'create',`<div class="studio-heading"><div>
+    <h1>${admin?'Piloto da coleção':id?'Personalize a aventura':'Crie do Zero'}</h1>
+    <p>${admin?'Crie, revise e salve um livro para publicar no catálogo.':id?'Escolha quem vai viver esta história.':'Uma ideia sua vira um livro ilustrado com a cara da criança.'}</p></div>
+    ${admin?'<a class="btn small secondary" href="#/admin">Voltar ao admin</a>':''}</div>
+    <div id="pilot-slot"><p role="status">Preparando o estúdio…</p></div>`);
+  const slot=site.querySelector('#pilot-slot');
+  const key=admin?'admin-collection':id?'collection:'+id+':'+state.account.email:'current';
+  try {
+    if (admin) await platformAPI('admin/collections');
+    const collection=id?(await platformAPI('collections')).find(item=>item.id===id):null;
+    if (id && !collection) throw new Error('Essa aventura não está mais disponível.');
+    if (!slot.isConnected) return;
+    let panel=pilotViews.get(key);
+    if (!panel) {
+      const response=await fetch('/assets/piloto/panel.html');
+      if (!response.ok) throw new Error('Não foi possível abrir o estúdio.');
+      const markup=await response.text();
+      if (!slot.isConnected) return;
+      panel=document.createElement('div');
+      panel.className='embedded-pilot';
+      panel.innerHTML=markup;
+      pilotViews.set(key,panel);
+      slot.replaceChildren(panel);
+      panel.controller=await mountPilot(panel,{draftKey:key,collection,admin,publish:async(title,file)=>{
+        await saveCollection(title,file);
+        notify('Livro salvo no catálogo. Ative-o no admin para publicar.');
+      }});
+    } else slot.replaceChildren(panel);
+    if (slot.isConnected) activePilot=panel.controller;
+  } catch(error) {
+    if (admin && error.status===401) return go('/admin');
+    if (slot.isConnected) slot.innerHTML=`<p role="alert">${escapeHtml(error.message)}</p>`;
+  }
+}
+
+function admin() {
+  shell('admin','<div class="studio-heading"><h1>Administração</h1><p>Gerencie os livros da Coleção WhizPic.</p></div><div id="admin-view"></div>');
+  adminPanel(site.querySelector('#admin-view'),escapeHtml);
 }
 
 function orders() {
@@ -215,7 +284,7 @@ function profile() {
   shell('profile', `<div class="app-heading"><p class="kicker">MEU ESPAÇO</p><h1>Seu perfil</h1></div><section class="panel compact">
     <form data-form="profile"><label>Seu nome<input name="name" value="${escapeHtml(state.account.name)}" required maxlength="60"></label>
       <label>Seu e-mail<input value="${escapeHtml(state.account.email)}" type="email" readonly></label><button class="btn">Salvar perfil</button></form>
-    <div class="profile-actions"><button class="btn secondary" data-action="install">Instalar app</button><button class="text-link" data-action="logout">Sair do perfil</button><a class="text-link" href="#/">Voltar ao site</a></div>
+    <div class="profile-actions"><a class="text-link" href="#/admin">Administração</a><button class="btn secondary" data-action="install">Instalar app</button><button class="text-link" data-action="logout">Sair do perfil</button><a class="text-link" href="#/">Voltar ao site</a></div>
   </section>`);
 }
 
@@ -316,12 +385,14 @@ function showModal(title, body) {
   if (!modal.open) modal.showModal();
 }
 
-function sample(world, canCreate) {
-  showModal(worlds[world].title, `<div class="modal-reader" id="sample-reader"></div><div class="modal-actions"><button class="btn" data-action="start" data-mode="collection" data-world="${world}">${canCreate ? 'Personalizar aventura' : 'Criar com este livro'} →</button></div>`);
+function sample(world) {
+  showModal(worlds[world].title, `<div class="modal-reader" id="sample-reader"></div><div class="modal-actions"><a class="btn" href="#/collection" data-action="close-modal">Explorar coleção →</a></div>`);
   mountReader(document.querySelector('#sample-reader'), exampleStory(world));
 }
 
 function render() {
+  activePilot?.leave();
+  activePilot=undefined;
   const token = ++renderId;
   const hash = location.hash;
   const [page, id] = hash.startsWith('#/') ? hash.slice(2).split('/') : ['', ''];
@@ -341,13 +412,21 @@ function render() {
     if (state.account) return go('/home');
     return auth(page === 'login');
   }
-  if (!state.account) return go('/login');
+  if (!state.account) {
+    if (['create','collection','admin','admin-create'].includes(page)) {
+      state.account={name:'Visitante',email:'demo@whizpic.local'};
+      save();
+    } else return go('/login');
+  }
   const book = findBook(id);
   switch (page) {
     case 'home': home(); break;
     case 'new': shell('',choose()); break;
     case 'library': library(); break;
     case 'collection': catalog(); break;
+    case 'create': openPilot(id); break;
+    case 'admin': admin(); break;
+    case 'admin-create': openPilot(null,true); break;
     case 'orders': orders(); break;
     case 'profile': profile(); break;
     case 'edit':
@@ -458,7 +537,7 @@ document.addEventListener('click', async event => {
   const {action,world,mode,id} = button.dataset;
   const book = findBook(id);
   switch (action) {
-    case 'sample': case 'catalog-preview': sample(world,action === 'catalog-preview'); break;
+    case 'sample': case 'catalog-preview': sample(world); break;
     case 'close-modal': modal.close(); break;
     case 'start': if (modal.open) modal.close(); start(mode,world); break;
     case 'switch-sample':

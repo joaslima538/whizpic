@@ -1,0 +1,71 @@
+import {randomUUID} from 'node:crypto';
+import {mkdir,readFile,rename,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {PilotError} from './engine.mjs';
+
+const seed=[
+  {id:'farol',title:'Nina, Theo e o Farol das Nuvens',active:true,seed:'farol/WhizPic-Livro-Farol-das-Nuvens.pdf',cover:'/assets/farol/cover.webp'},
+  {id:'natal',title:'O Natal da Estrela de Papel',active:true,seed:'natal/WhizPic-Livro-Natal-da-Estrela-de-Papel.pdf',cover:'/assets/natal/cover.webp'}
+];
+
+export function createCatalog(directory, root) {
+  const index=join(directory,'catalog.json');
+  let queue=Promise.resolve();
+  async function list() {
+    try { return JSON.parse(await readFile(index,'utf8')); }
+    catch(error) { if (error.code==='ENOENT') return seed; throw error; }
+  }
+  function mutate(change) {
+    const result=queue.then(async()=>{
+      const entries=await list();
+      await mkdir(directory,{recursive:true});
+      const item=await change(entries);
+      const temporary=join(directory,randomUUID()+'.tmp');
+      await writeFile(temporary,JSON.stringify(entries));
+      await rename(temporary,index);
+      return item;
+    });
+    queue=result.catch(()=>{});
+    return result;
+  }
+  async function get(id,admin=false) {
+    const item=(await list()).find(entry=>entry.id===id && (admin || entry.active));
+    if (!item) throw new PilotError('Livro da coleção indisponível.',404);
+    return item;
+  }
+  async function pdf(item) {
+    return readFile(item.seed?join(root,'assets',item.seed):join(directory,item.id+'.pdf'));
+  }
+
+  return {
+    async list(admin=false) {
+      return (await list()).filter(item=>admin || item.active).map(({id,title,active,cover})=>({
+        id,title,active,cover,pdf:'/api/collections/'+id+'/pdf'
+      }));
+    },
+    get,pdf,
+    add(input) {
+      const title=typeof input?.title==='string'?input.title.trim():'';
+      if (!title || title.length>90) throw new PilotError('Informe um título com até 90 caracteres.');
+      if (typeof input.pdf!=='string' || input.pdf.length>7_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(input.pdf)) throw new PilotError('Use um PDF de até 5 MB.');
+      const bytes=Buffer.from(input.pdf,'base64');
+      if (bytes.length>5*1024*1024 || bytes.subarray(0,5).toString()!=='%PDF-' || !bytes.subarray(-1024).includes('%%EOF')) throw new PilotError('Anexe um PDF válido de até 5 MB.');
+      return mutate(async entries=>{
+        const id=randomUUID();
+        await writeFile(join(directory,id+'.pdf'),bytes);
+        const item={id,title,active:input.active===true};
+        entries.unshift(item);
+        return item;
+      });
+    },
+    toggle(id,active) {
+      if (typeof active!=='boolean') throw new PilotError('Selecione se o livro deve aparecer na coleção.');
+      return mutate(entries=>{
+        const item=entries.find(entry=>entry.id===id);
+        if (!item) throw new PilotError('Livro da coleção indisponível.',404);
+        item.active=active;
+        return item;
+      });
+    }
+  };
+}

@@ -1,7 +1,7 @@
 import {dictation} from './voice.js';
 import {connectVoice} from './realtime-voice.js';
 
-export function openInterview({brief,request,compress,escape,apply,mount,onClose}) {
+export function openInterview({host,brief,request,compress,escape,apply,mount,onClose}) {
   const dialog=document.createElement('main');
   dialog.className='interview';
   dialog.setAttribute('aria-labelledby','interview-title');
@@ -24,7 +24,7 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
   let open=true;
   let lastUpdate;
   const previousFocus=document.activeElement;
-  const studio=[...document.querySelectorAll('body > .pilot-top, body > #main, body > .skip')];
+  const studio=[...host.children];
   const statuses={
     idle:'Voz em tempo real',connecting:'Conectando à OpenAI…',listening:'Estou ouvindo',
     hearing:'Ouvindo sua resposta…',thinking:'Preparando a resposta…',speaking:'Assistente falando',
@@ -121,7 +121,7 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
     ${photoList(name).length?`<button type="button" class="text-link" data-remove="${index}">Remover referências</button>`:''}</label>`).join('');
   function render() {
     dialog.dataset.stage=stage;
-    dialog.innerHTML=`<header class="interview-header"><a class="brand" href="../../"><span class="brand-icon" aria-hidden="true">✦</span>Whiz<span>Pic</span></a><button class="btn small secondary" type="button" data-close>Voltar ao estúdio</button></header>
+    dialog.innerHTML=`<header class="interview-header"><a class="brand" href="#/home"><span class="brand-icon" aria-hidden="true">✦</span>Whiz<span>Pic</span></a><button class="btn small secondary" type="button" data-close>Voltar ao estúdio</button></header>
       <div class="interview-heading"><p class="interview-step">${stage==='photos'?'Referências':stage==='review'?'Revisão':stage==='book'?'Livro em criação':topic==='character'?'Personagem':'Ideia da história'}</p>
       <h1 id="interview-title" tabindex="-1">${stage==='book'?'Seu livro ganhando vida':'Vamos criar uma história?'}</h1></div>
       <div class="interview-layout"><aside class="interview-companion">
@@ -290,10 +290,11 @@ export function openInterview({brief,request,compress,escape,apply,mount,onClose
 
   render();
   studio.forEach(node=>{node.hidden=true;});
-  document.body.append(dialog);
+  host.append(dialog);
   dialog.querySelector('h1').focus();
   window.scrollTo(0,0);
   return {
+    close,
     update(key,text) {
       if (stage!=='book' || lastUpdate===key) return;
       lastUpdate=key;
