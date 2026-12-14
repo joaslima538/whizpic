@@ -6,6 +6,7 @@ import {resolve, extname, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createEngine,PilotError} from './engine.mjs';
 import {createCatalog} from './catalog.mjs';
+import {createOperations} from './operations.mjs';
 
 const types = {
   '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
@@ -20,9 +21,8 @@ function json(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
-async function readBody(req) {
+async function readBody(req,limit=8*1024*1024) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw new PilotError('Envie dados em JSON.',415);
-  const limit = 8 * 1024 * 1024;
   if (Number(req.headers['content-length']) > limit) {
     req.resume();
     throw new PilotError('As referências ocupam espaço demais. Escolha imagens menores.',413);
@@ -38,8 +38,10 @@ async function readBody(req) {
   catch { throw new PilotError('Os dados enviados não puderam ser lidos.'); }
 }
 
-export function createPilotServer({accessCode, engine, root = resolve('dist'), hourlyLimit = 36, adminCode=accessCode, dataDirectory=resolve('data'), studioSessions=false} = {}) {
+export function createPilotServer({accessCode, engine, root = resolve('dist'), hourlyLimit = 36, adminCode=accessCode, dataDirectory=resolve('data'), studioSessions=false, persistentData=false} = {}) {
   const catalog=createCatalog(dataDirectory,root);
+  const operations=createOperations(dataDirectory);
+  const log=(group,event)=>operations.record(group,event).catch(error=>console.error('Falha no registro administrativo:',error.code||error.name));
   const jobs = new Map();
   const secret = Buffer.from(accessCode || '');
   let running = 0;
@@ -66,6 +68,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     const value=id+'.'+(Date.now()+8*3600_000);
     const secure=req.socket.encrypted || req.headers['x-forwarded-proto']==='https';
     res.setHeader('Set-Cookie',`whiz_${role}=${value}.${signature(role+'.'+value)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800${secure?'; Secure':''}`);
+    return id;
   }
   let adminAttempts=[];
   async function catalogAPI(req,res,path) {
@@ -82,6 +85,15 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       return json(res,200,{authorized:true});
     }
     if (path.startsWith('/api/admin/') && !admin) throw new PilotError('Entre como administrador.',401);
+    if (path==='/api/admin/session' && req.method==='DELETE') {
+      res.setHeader('Set-Cookie','whiz_admin=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
+      return json(res,200,{authorized:false});
+    }
+    if (path==='/api/admin/dashboard' && req.method==='GET') {
+      const days=new URL(req.url,'http://localhost').searchParams.get('days')==='30'?30:7;
+      const [report,books]=await Promise.all([operations.report(days),catalog.list(true)]);
+      return json(res,200,{...report,books,days,engineReady:Boolean(engine),hourlyLimit,running,storage:persistentData?'Diretório dedicado configurado':'Diretório padrão do serviço'});
+    }
     if (path==='/api/admin/collections' && req.method==='GET') return json(res,200,await catalog.list(true));
     if (path==='/api/admin/collections' && req.method==='POST') return json(res,201,await catalog.add(await readBody(req)));
     const toggle=/^\/api\/admin\/collections\/([a-z0-9-]+)$/.exec(path);
@@ -147,7 +159,12 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       running++;
       starts.push(Date.now());
       try {
-        return json(res,200,await engine[operation](input));
+        const result=await engine[operation](input);
+        await log('jobs',{operation,status:'completed'});
+        return json(res,200,result);
+      } catch(error) {
+        await log('jobs',{operation,status:'failed'});
+        throw error;
       } finally {
         running--;
       }
@@ -167,6 +184,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     }).finally(()=>{
       running--;
       job.expires=Date.now()+lifetime;
+      return log('jobs',{operation,status:job.state==='done'?'completed':'failed'});
     });
   }
 
@@ -174,6 +192,13 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     try {
       const pathname = new URL(req.url,'http://localhost').pathname;
       if (pathname === '/healthz' && req.method === 'GET') return json(res,200,{ok:true});
+      if (pathname==='/api/studio/access' && req.method==='POST' && studioSessions) {
+        const input=await readBody(req,1024);
+        const id=session(req,'guest') || startSession(req,res,'guest');
+        const name=typeof input?.name==='string'?input.name.trim().slice(0,60):'';
+        await log('access',{id,name:name||'Visitante'});
+        return json(res,200,{ok:true});
+      }
       if (pathname.startsWith('/api/admin/') || pathname.startsWith('/api/collections')) return await catalogAPI(req,res,pathname);
       if (pathname.startsWith('/api/pilot/')) return await api(req,res,pathname);
       if (req.method !== 'GET' && req.method !== 'HEAD') return json(res,405,{error:'Método inválido.'});
@@ -208,7 +233,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const limit=Number(process.env.PILOT_HOURLY_LIMIT || 36);
   const server=createPilotServer({
     accessCode:process.env.WHIZPIC_PILOT_CODE,adminCode:process.env.WHIZPIC_ADMIN_CODE || process.env.WHIZPIC_PILOT_CODE,
-    studioSessions:true,dataDirectory:resolve(process.env.WHIZPIC_DATA_DIR || 'data'),engine:apiKey ? createEngine(apiKey) : null,
+    studioSessions:true,persistentData:Boolean(process.env.WHIZPIC_DATA_DIR),dataDirectory:resolve(process.env.WHIZPIC_DATA_DIR || 'data'),engine:apiKey ? createEngine(apiKey) : null,
     hourlyLimit:Number.isSafeInteger(limit) && limit>0 ? limit : 36
   });
   server.listen(Number(process.env.PORT || 4260),'0.0.0.0',()=>console.log('WhizPic Studio pronto.'));

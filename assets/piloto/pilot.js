@@ -1,3 +1,4 @@
+import {filePicker} from './upload.js';
 import {mountReader} from '../../reader.js';
 import {composeCover} from './cover.js';
 import {bookPDF} from './book-pdf.js';
@@ -147,7 +148,7 @@ function references() {
     <label>Traços do rosto e do cabelo <small>Opcional quando há foto</small><textarea data-person="${index}" data-field="description" rows="2" maxlength="320" placeholder="Ex. Cachos curtos, olhos castanhos e sardas.">${esc(person.description)}</textarea></label>
     <label>Figurino da história <small>Opcional. Sem preferência, o estúdio desenha o traje para cada cena.</small><input data-person="${index}" data-field="wardrobe" maxlength="200" value="${esc(person.wardrobe)}" placeholder="Ex. Túnica de linho, colete de couro e botas numa vila de dragões."></label>
     <label>O que essa criança faz muito bem?<input data-person="${index}" data-field="trait" maxlength="130" value="${esc(person.trait)}" placeholder="Ex. Desenha mapas de todos os caminhos"></label>
-    <label>Adicionar referências <small>Até 2 por personagem. Use boa luz e deixe o cabelo visível. Se tiver uma segunda foto, prefira uma expressão neutra em outro ângulo.</small><input data-photos="${index}" type="file" accept="image/jpeg,image/png,image/webp" multiple ${person.photos.length===2?'disabled':''}></label>
+    <label>Adicionar referências <small>Até 2 por personagem. Use boa luz e deixe o cabelo visível. Se tiver uma segunda foto, prefira uma expressão neutra em outro ângulo.</small>${filePicker(`data-photos="${index}" accept="image/jpeg,image/png,image/webp" multiple ${person.photos.length===2?'disabled':''}`)}</label>
     <div class="reference-list">${person.photos.map((photo,p)=>`<div class="reference-item"><img src="${esc(photo.url)}" alt="Referência ${p+1} da personagem ${index+1}">
       <p>${photo.width} × ${photo.height}px · ${esc(photo.note)}</p>
       <button type="button" class="text-link" data-action="crop-photo" data-person-index="${index}" data-photo-index="${p}">Recortar rosto</button>

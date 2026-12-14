@@ -1,7 +1,9 @@
 import {worlds, buildStory, exampleStory} from './stories.js';
 import {mountReader} from './reader.js';
 import {mountPilot} from './assets/piloto/pilot.js';
-import {adminPanel,platformAPI,saveCollection} from './assets/piloto/studio.js';
+import {platformAPI,saveCollection} from './assets/piloto/studio.js';
+import {adminView} from './assets/piloto/admin.js';
+import {filePicker} from './assets/piloto/upload.js';
 
 const site = document.querySelector('#site');
 const modal = document.querySelector('#modal');
@@ -234,16 +236,17 @@ function catalog() {
 
 const pilotViews=new Map();
 let activePilot;
-async function openPilot(id,admin=false) {
-  shell(admin?'admin':id?'collection':'create',`<div class="studio-heading"><div>
+async function openPilot(id,admin=false,adminHost) {
+  if (!admin) shell(admin?'admin':id?'collection':'create',`<div class="studio-heading"><div>
     <h1>${admin?'Piloto da coleção':id?'Personalize a aventura':'Crie do Zero'}</h1>
     <p>${admin?'Crie, revise e salve um livro para publicar no catálogo.':id?'Escolha quem vai viver esta história.':'Uma ideia sua vira um livro ilustrado com a cara da criança.'}</p></div>
     ${admin?'<a class="btn small secondary" href="#/admin">Voltar ao admin</a>':''}</div>
     <div id="pilot-slot"><p role="status">Preparando o estúdio…</p></div>`);
-  const slot=site.querySelector('#pilot-slot');
+  const slot=adminHost||site.querySelector('#pilot-slot');
+  if (adminHost) slot.innerHTML='<p role="status">Preparando o piloto…</p>';
   const key=admin?'admin-collection':id?'collection:'+id+':'+state.account.email:'current';
   try {
-    if (admin) await platformAPI('admin/collections');
+    if (!admin) await recordStudioAccess();
     const collection=id?(await platformAPI('collections')).find(item=>item.id===id):null;
     if (id && !collection) throw new Error('Essa aventura não está mais disponível.');
     if (!slot.isConnected) return;
@@ -270,9 +273,21 @@ async function openPilot(id,admin=false) {
   }
 }
 
-function admin() {
-  shell('admin','<div class="studio-heading"><h1>Administração</h1><p>Gerencie os livros da Coleção WhizPic.</p></div><div id="admin-view"></div>');
-  adminPanel(site.querySelector('#admin-view'),escapeHtml);
+let accessPromise;
+let lastAccess=0;
+let lastProfile='';
+function recordStudioAccess() {
+  const name=state.account?.name||'Visitante';
+  if (accessPromise) return accessPromise;
+  if (name===lastProfile && Date.now()-lastAccess<15*60_000) return;
+  accessPromise=platformAPI('studio/access',{method:'POST',body:JSON.stringify({name})})
+    .then(()=>{lastAccess=Date.now();lastProfile=name;},()=>{})
+    .finally(()=>{accessPromise=undefined;});
+  return accessPromise;
+}
+
+function admin(section='overview') {
+  adminView(site,section,escapeHtml,host=>openPilot(null,true,host),()=>activePilot?.leave());
 }
 
 function orders() {
@@ -297,7 +312,7 @@ function editor(book) {
       <label>Idade<input name="age" type="number" min="1" max="17" required value="${escapeHtml(book.age)}" placeholder="7"></label></div>
     <label>Algo de que ela gosta <small>Opcional</small><input name="interest" maxlength="65" value="${escapeHtml(book.interest)}" placeholder="Ex. mapas, dinossauros ou seu urso de pelúcia"></label>
     <div class="upload"><div class="upload-preview" id="portrait-preview">${book.photo ? '<img alt="Foto selecionada">' : '<span aria-hidden="true">◉</span>'}</div>
-    <div><label for="photo">Foto da personagem <small>Opcional</small></label><p>JPG, PNG ou WebP. A foto aparece como retrato na prévia e fica neste navegador.</p><input id="photo" type="file" accept="image/jpeg,image/png,image/webp"><button type="button" class="text-link remove-photo" data-action="remove-photo" ${book.photo ? '' : 'hidden'}>Remover foto</button><p class="error" id="upload-error" role="alert" hidden></p></div></div>`;
+    <div><label for="photo">Foto da personagem <small>Opcional</small></label><p>JPG, PNG ou WebP. A foto aparece como retrato na prévia e fica neste navegador.</p>${filePicker('id="photo" accept="image/jpeg,image/png,image/webp"',{title:'Escolher foto'})}<button type="button" class="text-link remove-photo" data-action="remove-photo" ${book.photo ? '' : 'hidden'}>Remover foto</button><p class="error" id="upload-error" role="alert" hidden></p></div></div>`;
   const story = `
     ${book.mode === 'custom' ? `<label>Universo visual<select name="world">${collection.map(key => `<option value="${key}" ${key === book.world ? 'selected' : ''}>${worlds[key].name}</option>`).join('')}</select></label><label>Onde acontece? <small>Opcional</small><input name="setting" value="${escapeHtml(book.setting)}" placeholder="Ex. uma ilha flutuante" maxlength="65"></label>` : `<div class="chosen-world"><span aria-hidden="true">${item.symbol}</span><div><strong>${item.title}</strong><p>${item.description}</p></div></div>`}
     <label>Qual é o tema da história? <small>Opcional</small><input name="lesson" value="${escapeHtml(book.lesson)}" maxlength="65" placeholder="Ex. coragem para tentar algo novo"></label>
@@ -412,12 +427,15 @@ function render() {
     if (state.account) return go('/home');
     return auth(page === 'login');
   }
+  if (page==='admin') return admin(['users','collections','production','settings'].includes(id)?id:'overview');
+  if (page==='admin-create') return admin('create');
   if (!state.account) {
-    if (['create','collection','admin','admin-create'].includes(page)) {
+    if (['create','collection'].includes(page)) {
       state.account={name:'Visitante',email:'demo@whizpic.local'};
       save();
     } else return go('/login');
   }
+  recordStudioAccess();
   const book = findBook(id);
   switch (page) {
     case 'home': home(); break;
@@ -425,8 +443,6 @@ function render() {
     case 'library': library(); break;
     case 'collection': catalog(); break;
     case 'create': openPilot(id); break;
-    case 'admin': admin(); break;
-    case 'admin-create': openPilot(null,true); break;
     case 'orders': orders(); break;
     case 'profile': profile(); break;
     case 'edit':

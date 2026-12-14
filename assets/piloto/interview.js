@@ -1,3 +1,4 @@
+import {filePicker} from './upload.js';
 import {dictation} from './voice.js';
 import {connectVoice} from './realtime-voice.js';
 
@@ -115,7 +116,7 @@ export function openInterview({host,brief,request,compress,escape,apply,mount,on
   const photoList=name=>photos.get(name.toLowerCase()) || [];
   const hasPhotos=()=>people().some(name=>photoList(name).length);
   const fieldHTML=()=>people().map((name,index)=>`<label class="interview-upload">Fotos de ${escape(name)}
-    <input type="file" data-upload="${index}" accept="image/jpeg,image/png,image/webp" multiple>
+    ${filePicker(`data-upload="${index}" accept="image/jpeg,image/png,image/webp" multiple`)}
     ${photoList(name).map((photo,index)=>`<img src="${escape(photo.url)}" alt="Referência ${index+1} de ${escape(name)}">`).join('')}
     <small>${photoList(name).length} de 2 fotos adicionadas. Escolha novos arquivos para trocar.</small>
     ${photoList(name).length?`<button type="button" class="text-link" data-remove="${index}">Remover referências</button>`:''}</label>`).join('');

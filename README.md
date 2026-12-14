@@ -29,3 +29,5 @@ Perfis e rascunhos ficam no navegador. Fotos são opcionais e, quando usadas, se
 Use o Web Service Node na branch `prototipo-render`, com `npm run build` e `npm start`. O arquivo `render-pilot.yaml` configura o serviço do piloto. Use o endereço desse Web Service para o estúdio integrado, inclusive `/#/admin`. O Static Site é uma publicação legada da interface e não executa as APIs.
 
 O plano gratuito do Render tem disco efêmero. Para preservar uploads ao reiniciar ou publicar uma nova versão, monte um volume persistente e configure `WHIZPIC_DATA_DIR` para o caminho desse volume.
+
+O painel administrativo registra sessões do estúdio e resultados das tarefas de IA com gráficos de 7 e 30 dias. A lista de acessos mostra o nome informado pelo perfil local e um identificador da sessão. Esses registros começam após a instalação da versão do painel e usam o mesmo diretório do catálogo.
