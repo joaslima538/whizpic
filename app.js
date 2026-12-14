@@ -243,7 +243,11 @@ async function openPilot(id,admin=false,adminHost) {
     ${admin?'<a class="btn small secondary" href="#/admin">Voltar ao admin</a>':''}</div>
     <div id="pilot-slot"><p role="status">Preparando o estúdio…</p></div>`);
   const slot=adminHost||site.querySelector('#pilot-slot');
-  if (adminHost) slot.innerHTML='<p role="status">Preparando o piloto…</p>';
+  if (adminHost) {
+    const panel=slot.querySelector('.embedded-pilot');
+    if (panel) { activePilot=panel.controller;return; }
+    slot.innerHTML='<p role="status">Preparando o piloto…</p>';
+  }
   const key=admin?'admin-collection':id?'collection:'+id+':'+state.account.email:'current';
   try {
     if (!admin) await recordStudioAccess();

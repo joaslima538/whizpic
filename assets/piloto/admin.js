@@ -25,8 +25,14 @@ const reportDays=()=>sessionStorage.getItem('whiz-admin-days')==='30'?30:7;
 const route=key=>key==='overview'?'#/admin':key==='create'?'#/admin-create':'#/admin/'+key;
 const brand='<span class="brand"><span class="brand-icon" aria-hidden="true">✦</span>Whiz<span>Pic</span></span>';
 
+const mountedAdmins=new WeakMap();
+
 export async function adminView(site,key,escape,mount,leave) {
-  const [title,subtitle]=sections[key]||sections.overview;
+  const existing=mountedAdmins.get(site);
+  if (existing?.shell.isConnected) {
+    existing.show(key);
+    return;
+  }
   site.innerHTML='<main class="admin-loading" id="main" role="status">Abrindo administração…</main>';
   const opening=site.firstElementChild;
   let days=reportDays();
@@ -55,16 +61,25 @@ export async function adminView(site,key,escape,mount,leave) {
   }
   if (!opening.isConnected) return;
   const nav=Object.entries(sections).map(([id,[label]])=>
-    `<a href="${route(id)}" ${id===key?'aria-current="page"':''}>${icon(id)}<span>${label}</span></a>`).join('');
+    `<a href="${route(id)}" data-admin-section="${id}">${icon(id)}<span>${label}</span></a>`).join('');
   site.innerHTML=`<div class="admin-shell"><aside class="admin-nav">
     <a href="#/admin" class="admin-brand">${brand}<small>Administração</small></a>
     <nav aria-label="Administração">${nav}</nav><a href="#/home" class="admin-return">← Voltar ao estúdio</a></aside>
     <div class="admin-body"><header class="admin-top"><span>Painel administrativo</span><button type="button" class="text-link" data-signout>Sair</button></header>
-    <main id="main" class="admin-main"><header class="admin-heading"><div><h1>${title}</h1><p>${subtitle}</p></div>
-    ${['overview','users','production'].includes(key)?`<label class="admin-period">Período <select data-period><option value="7">7 dias</option><option value="30"${days===30?' selected':''}>30 dias</option></select></label>`:''}</header>
-    <div data-admin-content></div></main></div></div>`;
+    <main id="main" class="admin-main"><header class="admin-heading"><div><h1></h1><p></p></div>
+    <label class="admin-period" hidden>Período <select data-period><option value="7">7 dias</option><option value="30">30 dias</option></select></label></header>
+    <p data-admin-status role="status" hidden></p><div data-admin-content></div></main></div></div>`;
   const shell=site.firstElementChild;
-  const host=shell.querySelector('[data-admin-content]');
+  const content=shell.querySelector('[data-admin-content]');
+  const panelNodes=new Map();
+  const period=shell.querySelector('[data-period]');
+  const periodLabel=period.closest('label');
+  const status=shell.querySelector('[data-admin-status]');
+  let host;
+  let loadedAt=Date.now();
+  let revision=0;
+  let refreshing;
+  period.value=String(days);
 
   const userTable=()=>`<section class="admin-card"><h2>Acessos recentes</h2>
     ${data.users.length?`<div class="admin-table-wrap"><table><thead><tr><th>Perfil informado</th><th>Sessão</th><th>Último acesso</th></tr></thead>
@@ -119,20 +134,74 @@ export async function adminView(site,key,escape,mount,leave) {
       <div><dt>Armazenamento do catálogo</dt><dd>${escape(data.storage)}</dd></div></dl>
       <p>Credenciais e limites são configurados no servidor do Render.</p></section>`;
   }
-  async function refresh() {
-    data=await platformAPI('admin/dashboard?days='+days);
-    if (host.isConnected) draw();
+  async function refresh({background=false,afterMutation=false}={}) {
+    if (background && refreshing) return refreshing;
+    const request=++revision;
+    const task=platformAPI('admin/dashboard?days='+days);
+    refreshing=task;
+    try {
+      const updated=await task;
+      if (!shell.isConnected || request!==revision) return;
+      data=updated;
+      loadedAt=Date.now();
+      status.hidden=true;
+      if (key==='create') return;
+      if (key==='collections' && !afterMutation) {
+        updateCollectionList();
+      } else draw();
+    } catch(error) {
+      if (shell.isConnected && request===revision && error.status===401) {
+        signOut();
+        return;
+      }
+      if (!background) throw error;
+    } finally {
+      if (refreshing===task) refreshing=undefined;
+    }
+  }
+  function updateCollectionList() {
+    const current=host.querySelector('.admin-collection-grid > section');
+    if (!current) return;
+    const template=document.createElement('template');
+    template.innerHTML=collections();
+    current.replaceWith(template.content.querySelector('.admin-collection-grid > section'));
+  }
+  function signOut() {
+    leave?.();
+    mountedAdmins.delete(site);
+    if (shell.isConnected) adminView(site,key,escape,mount,leave);
+  }
+  function show(next) {
+    key=next;
+    const [title,subtitle]=sections[key];
+    shell.querySelector('.admin-heading h1').textContent=title;
+    shell.querySelector('.admin-heading p').textContent=subtitle;
+    shell.querySelectorAll('[data-admin-section]').forEach(link=>{
+      if (link.dataset.adminSection===key) link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    });
+    periodLabel.hidden=!['overview','users','production'].includes(key);
+    status.hidden=true;
+    const saved=panelNodes.get(key);
+    host=saved||document.createElement('div');
+    content.replaceChildren(host);
+    if (!saved) panelNodes.set(key,host);
+    if (key==='collections' && saved) updateCollectionList();
+    else draw();
+    if (Date.now()-loadedAt>20000) void refresh({background:true});
   }
   shell.addEventListener('change',async event=>{
-    if (!event.target.matches('[data-period]')) return;
-    days=Number(event.target.value);
+    if (event.target!==period) return;
+    days=Number(period.value);
     sessionStorage.setItem('whiz-admin-days',String(days));
-    event.target.disabled=true;
+    period.disabled=true;
+    status.textContent='Atualizando período…';
+    status.hidden=false;
     try { await refresh(); }
-    catch(error) { host.innerHTML=`<p role="alert">${escape(error.message)}</p>`; }
-    finally { event.target.disabled=false; }
+    catch(error) { status.textContent=error.message;status.hidden=false; }
+    finally { period.disabled=false; }
   });
-  host.addEventListener('submit',async event=>{
+  content.addEventListener('submit',async event=>{
     const form=event.target;
     if (!form.matches('[data-upload]')) return;
     event.preventDefault();
@@ -144,12 +213,14 @@ export async function adminView(site,key,escape,mount,leave) {
     feedback.textContent='Importando…';
     try {
       await saveCollection(fields.get('title').trim()||file.name.replace(/\.pdf$/i,'').slice(0,90),file,fields.has('active'));
-      await refresh();
-      host.querySelector('[data-upload] [data-feedback]').textContent='Livro importado.';
+      form.reset();
+      form.querySelector('[data-file-name]').textContent='';
+      await refresh({afterMutation:true});
+      const target=panelNodes.get('collections')?.querySelector('[data-upload] [data-feedback]');
+      if (target) target.textContent='Livro importado.';
     } catch(error) {
       feedback.textContent=error.message;
-      button.disabled=false;
-    }
+    } finally { button.disabled=false; }
   });
   shell.addEventListener('click',async event=>{
     const button=event.target.closest('[data-toggle],[data-signout]');
@@ -158,8 +229,7 @@ export async function adminView(site,key,escape,mount,leave) {
     try {
       if (button.hasAttribute('data-signout')) {
         await platformAPI('admin/session',{method:'DELETE'});
-        leave?.();
-        if(shell.isConnected) adminView(site,key,escape,mount,leave);
+        signOut();
       } else {
         await platformAPI('admin/collections/'+button.dataset.toggle,{method:'PATCH',body:JSON.stringify({active:button.dataset.active!=='true'})});
         await refresh();
@@ -170,5 +240,6 @@ export async function adminView(site,key,escape,mount,leave) {
       button.disabled=false;
     }
   });
-  draw();
+  mountedAdmins.set(site,{shell,show});
+  show(key);
 }

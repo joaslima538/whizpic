@@ -34,3 +34,6 @@
 .file-picker svg{background:#ece1fb;border-radius:9px;box-sizing:content-box;padding:8px}.file-picker small{display:block;margin-top:3px;font-size:12px;color:#665575;overflow-wrap:anywhere}.file-picker small:empty{display:none}
 @media(max-width:920px){.admin-shell{grid-template-columns:185px minmax(0,1fr)}.admin-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-collection-grid{grid-template-columns:1fr}}
 @media(max-width:690px){.admin-shell{display:block}.admin-nav{position:static;min-height:0;padding:12px}.admin-brand{padding:0 4px 10px}.admin-brand small,.admin-return{display:none}.admin-nav nav{display:flex;overflow:auto}.admin-nav nav a{flex:none;padding:9px 10px}.admin-charts{grid-template-columns:1fr}.admin-heading{align-items:start;flex-direction:column}.admin-card{padding:14px}.admin-books li{flex-wrap:wrap}}
+.admin-period[hidden], [data-admin-status][hidden]{display:none}
+.admin-upload-stack .admin-check{justify-content:flex-start;align-items:center;gap:8px;min-height:28px;width:max-content;max-width:100%;cursor:pointer}
+.admin-upload-stack .admin-check input[type=checkbox]{appearance:auto;flex:none;width:16px;height:16px;min-height:0;margin:0;padding:0;accent-color:#6838cc}
