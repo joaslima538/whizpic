@@ -41,10 +41,13 @@ test("O estilo selecionado acompanha as páginas e o novo projeto", async ({
   await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText(
     "Realista",
   );
+  await expect(page.locator(".artPicker button")).toHaveText([
+    "Realista",
+    "3D",
+  ]);
   for (const [label, id] of [
     ["Realista", "realista"],
     ["3D", "3d"],
-    ["Cartoon", "cartoon"],
   ]) {
     await page.getByRole("button", { name: label, exact: true }).click();
     await expect(page.locator(".scene .selected")).toHaveAttribute(
@@ -66,6 +69,8 @@ test("O estilo selecionado acompanha as páginas e o novo projeto", async ({
   }
   await page.getByRole("link", { name: "Criar meu livro" }).click();
   const active = page.locator(".style-picker [aria-pressed=true]");
+  await expect(active).toContainText("3D");
+  await page.locator("[data-choice-field=style][data-value=cartoon]").click();
   await expect(active).toContainText("Cartoon");
   await page.locator("[data-choice-field=style][data-value=realista]").click();
   await expect(active).toContainText("Realista");
@@ -90,4 +95,26 @@ test("Comparador acessível e logo inteira no rodapé", async ({ page }) => {
       ),
     ).toBeLessThan(1.4);
   }
+});
+
+test("A abertura usa Realista quando a aba tinha Cartoon selecionado", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() =>
+    sessionStorage.setItem("whizpic-art-style", "cartoon"),
+  );
+  await page.goto("/");
+  await expect(page.locator(".artPicker button")).toHaveText([
+    "Realista",
+    "3D",
+  ]);
+  await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText(
+    "Realista",
+  );
+  await page.getByText("Ver exemplo").click();
+  await expect(page.locator(".current .spread img")).toHaveAttribute(
+    "src",
+    "/art/hero-realista.webp",
+  );
 });

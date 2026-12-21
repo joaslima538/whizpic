@@ -5,10 +5,14 @@ import {
   ChevronsLeftRight,
   MoveHorizontal,
 } from "lucide-react";
-import { artStyles, preferredStyle, styleKey } from "../assets/piloto/styles";
+import {
+  showcaseStyles,
+  preferredStyle,
+  styleKey,
+} from "../assets/piloto/styles";
 
 export function StyleScene() {
-  const [active, setActive] = useState(preferredStyle);
+  const [active, setActive] = useState(() => preferredStyle(showcaseStyles));
   function select(id) {
     setActive(id);
     try {
@@ -18,7 +22,7 @@ export function StyleScene() {
   return (
     <div className="world">
       <div className="scene">
-        {artStyles.map(({ id, label }) => (
+        {showcaseStyles.map(({ id, label }) => (
           <img
             key={id}
             aria-hidden={active !== id}
@@ -43,7 +47,7 @@ export function StyleScene() {
         className="artPicker"
         aria-label="Compare os estilos de ilustração"
       >
-        {artStyles.map(({ id, label }) => (
+        {showcaseStyles.map(({ id, label }) => (
           <button
             key={id}
             type="button"

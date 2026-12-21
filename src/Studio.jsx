@@ -15,7 +15,7 @@ import {
   Pencil,
   ShieldCheck,
 } from "lucide-react";
-import { preferredStyle } from "../assets/piloto/styles";
+import { preferredStyle, showcaseStyles } from "../assets/piloto/styles";
 import { books, personalize, paths, sampleBook } from "./books";
 
 const blank = { path: 0, name: "", age: "5", photo: "", message: "" };
@@ -94,7 +94,9 @@ export default function Studio({ screen, id, close }) {
   const [view, setView] = useState(screen === "sample" ? "read" : screen);
   const example = screen === "sample";
   const [data, update] = useState(() =>
-    example ? { ...sample, sampleStyle: preferredStyle() } : { ...blank, id },
+    example
+      ? { ...sample, sampleStyle: preferredStyle(showcaseStyles) }
+      : { ...blank, id },
   );
   const [index, page] = useState(0);
   const [library, setLibrary] = useState([]);

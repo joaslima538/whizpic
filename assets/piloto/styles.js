@@ -15,11 +15,14 @@ export const artStyles = [
     description: "Traços de desenho e cores vibrantes",
   },
 ];
+export const showcaseStyles = artStyles.filter(
+  ({ id }) => id === "realista" || id === "3d",
+);
 export const styleKey = "whizpic-art-style";
-export function preferredStyle() {
+export function preferredStyle(available = artStyles) {
   try {
     const value = sessionStorage.getItem(styleKey);
-    if (artStyles.some((style) => style.id === value)) return value;
+    if (available.some((style) => style.id === value)) return value;
   } catch {}
   return "realista";
 }

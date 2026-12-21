@@ -185,8 +185,8 @@ function Hero({ open, pick }) {
             <Rays />
           </h1>
           <p>
-            Envie uma foto e veja seu filho em uma aventura de livro infantil
-            nos estilos Realista, 3D e Cartoon.
+            Envie uma foto e veja seu filho nas páginas de uma aventura
+            ilustrada com um dragão.
           </p>
           <div className="heroactions">
             <button className="primary big" onClick={pick}>
