@@ -37,7 +37,7 @@ if (inStudio) {
   const hero = document.createElement("link");
   hero.rel = "preload";
   hero.as = "image";
-  hero.href = "/art/world.webp";
+  hero.href = "/art/hero-realista.webp";
   document.head.append(hero);
   await import("./main.jsx");
   if ("serviceWorker" in navigator)

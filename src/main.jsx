@@ -14,9 +14,9 @@ import {
   Plus,
   Heart,
   WandSparkles,
-  Camera,
   BookHeart,
 } from "lucide-react";
+import { StyleScene, PortraitDemo } from "./Showcase";
 import { books } from "./books";
 import Studio from "./Studio";
 import { platformAPI } from "../assets/piloto/studio.js";
@@ -27,25 +27,30 @@ import "./style.css";
 const categories = ["Todas", ...new Set(books.map((b) => b.category))];
 const steps = [
   [
-    BookHeart,
-    "Escolha uma história",
-    "Explore as coleções e escolha a aventura que mais combina com a criança.",
+    "Escolha a aventura",
+    "Invente um enredo no Estúdio ou escolha um livro da coleção para personalizar.",
   ],
   [
-    Camera,
-    "Dê seu toque",
-    "Inclua o nome e a idade. Se quiser, adicione uma foto e uma dedicatória.",
+    "Apresente o protagonista",
+    "Conte como é a criança ou envie uma foto autorizada. Escolha entre Realista, 3D e Cartoon.",
   ],
   [
-    WandSparkles,
-    "Veja a magia acontecer",
-    "Folheie o livro, escolha o final e salve para ler de novo quando quiser.",
+    "Abra seu livro",
+    "Revise a história, aprove a capa e veja cada página ganhar vida. Depois, guarde o livro em PDF.",
   ],
 ];
 const faq = [
   [
-    "Como a personalização funciona?",
-    "O nome e a idade da criança entram no texto. Durante a leitura, vocês podem escolher entre dois finais. A foto opcional aparece ao lado da dedicatória. As ilustrações de cada aventura são fixas.",
+    "Como meu filho aparece nas ilustrações?",
+    "No Estúdio, escolha o estilo Realista e adicione uma foto com boa luz e o rosto visível. A IA usa os traços da criança como referência e desenha o restante da cena. As imagens desta página são exemplos. A semelhança pode variar.",
+  ],
+  [
+    "Posso criar sem enviar uma foto?",
+    "Sim. No Estúdio, descreva o cabelo, o rosto e outros detalhes da criança. Você também pode fazer uma prévia rápida usando apenas o nome e a idade.",
+  ],
+  [
+    "O que está incluído na prévia rápida?",
+    "Na prévia rápida, o nome e a idade da criança entram no texto. Durante a leitura, vocês podem escolher entre dois finais. A foto opcional aparece ao lado da dedicatória. As ilustrações de cada aventura são fixas.",
   ],
   [
     "Preciso pagar para ver o livro?",
@@ -103,9 +108,7 @@ function Header({ open, filter }) {
       <div className="wrap bar">
         <Logo />
         <nav className={menu ? "active" : ""}>
-          <a className="home" href="#inicio">
-            Início
-          </a>
+          <a href="#realismo">Antes e depois</a>
           <div className="drop">
             <button aria-expanded={drop} onClick={() => setDrop(!drop)}>
               Coleções <ChevronDown size={16} />
@@ -129,9 +132,9 @@ function Header({ open, filter }) {
             <BookOpen size={21} />
             Meus livros
           </button>
-          <button className="primary" onClick={() => open("choose")}>
+          <a className="primary" href="#/create">
             <Sparkles size={18} /> Criar livro
-          </button>
+          </a>
         </div>
         <button
           className="toggle"
@@ -181,15 +184,15 @@ function Hero({ open }) {
             <Rays />
           </h1>
           <p>
-            Crie um livro infantil personalizado com o nome e a foto de quem
-            você mais ama.
+            Transforme uma foto do seu filho em um livro personalizado, com o
+            rostinho dele em cada aventura.
           </p>
           <div className="heroactions">
-            <button className="primary big" onClick={() => open("choose")}>
+            <a className="primary big" href="#/create">
               <WandSparkles size={23} />
-              Criar prévia grátis
+              Criar meu livro
               <ArrowRight size={21} />
-            </button>
+            </a>
             <button className="example" onClick={() => open("sample")}>
               <span>
                 <Play size={15} fill="currentColor" />
@@ -198,12 +201,7 @@ function Hero({ open }) {
             </button>
           </div>
         </div>
-        <img
-          className="world"
-          src="/art/world.webp"
-          fetchPriority="high"
-          alt="Um pequeno herói de capa vermelha e um dragão voam das páginas de um livro mágico"
-        />
+        <StyleScene />
       </div>
       <svg
         aria-hidden="true"
@@ -279,6 +277,9 @@ function Collection({ open, category, filter }) {
           )}
         </div>
       </div>
+      <p className="shelfIntro">
+        Escolha uma capa para criar uma prévia com nome e idade.
+      </p>
       <div
         key={category}
         ref={list}
@@ -300,6 +301,10 @@ function Collection({ open, category, filter }) {
           </button>
         ))}
       </div>
+      <button className="primary quick" onClick={() => open("choose")}>
+        <Sparkles size={18} />
+        Criar prévia grátis
+      </button>
     </section>
   );
 }
@@ -377,7 +382,7 @@ function App() {
       <main>
         <Hero open={open} />
         <Collection {...{ open, category, filter }} />
-        <StudioCollection />
+        <PortraitDemo />
         <section className="how" id="como">
           <div className="wrap">
             <h2>
@@ -385,10 +390,14 @@ function App() {
               <Rays />
             </h2>
             <div className="steps">
-              {steps.map(([Icon, title, text], i) => (
+              {steps.map(([title, text], i) => (
                 <div key={title}>
                   <div className="bubble">
-                    <Icon size={38} />
+                    <img
+                      loading="lazy"
+                      src={"/art/step-" + i + ".webp"}
+                      alt=""
+                    />
                     <b>{i + 1}</b>
                   </div>
                   <h3>{title}</h3>
@@ -396,12 +405,13 @@ function App() {
                 </div>
               ))}
             </div>
-            <button className="primary big" onClick={() => open("choose")}>
+            <a className="primary big" href="#/create">
               <Sparkles />
-              Criar prévia grátis
-            </button>
+              Começar minha história
+            </a>
           </div>
         </section>
+        <StudioCollection />
         <section className="faq wrap" id="duvidas">
           <h2>Dúvidas frequentes</h2>
           {faq.map(([q, a]) => (
@@ -420,7 +430,7 @@ function App() {
           <Logo />
           <a href="#duvidas">Dúvidas</a>
           <a href="#/admin">Administração</a>
-          <span>
+          <span className="credit">
             Feito com <Heart size={16} fill="currentColor" /> para pequenos
             leitores
           </span>

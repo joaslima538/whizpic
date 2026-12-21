@@ -15,12 +15,12 @@ import {
   Pencil,
   ShieldCheck,
 } from "lucide-react";
-import { books, personalize, paths } from "./books";
+import { preferredStyle } from "../assets/piloto/styles";
+import { books, personalize, paths, sampleBook } from "./books";
 
 const blank = { path: 0, name: "", age: "5", photo: "", message: "" };
 const sample = {
   ...blank,
-  id: 0,
   name: "Miguel",
   message:
     "Para o meu pequeno explorador. Que a sua curiosidade sempre te leve além das estrelas! Com amor, mamãe.",
@@ -50,14 +50,16 @@ async function portrait(file) {
   return canvas.toDataURL("image/jpeg", 0.87);
 }
 
-function Spread({ data, index }) {
-  const book = books[data.id];
+function Spread({ data, index, book }) {
   const story =
     data.path === 1
       ? [...book.story.slice(0, 2), ...paths[data.id].ending]
       : book.story;
-  const scene =
-    index > 0
+  const scene = data.sampleStyle
+    ? index === 0
+      ? "/art/hero-" + data.sampleStyle + ".webp"
+      : "/art/sample-" + data.sampleStyle + "-" + index + ".webp"
+    : index > 0
       ? "/art/scene-" + (book.id * 2 + index - 1) + ".webp"
       : book.cover;
   return (
@@ -90,8 +92,10 @@ function Spread({ data, index }) {
 
 export default function Studio({ screen, id, close }) {
   const [view, setView] = useState(screen === "sample" ? "read" : screen);
-  const [example, setExample] = useState(screen === "sample");
-  const [data, update] = useState(example ? sample : { ...blank, id });
+  const example = screen === "sample";
+  const [data, update] = useState(() =>
+    example ? { ...sample, sampleStyle: preferredStyle() } : { ...blank, id },
+  );
   const [index, page] = useState(0);
   const [library, setLibrary] = useState([]);
   const [remove, confirm] = useState(null);
@@ -109,7 +113,7 @@ export default function Studio({ screen, id, close }) {
       page(Math.max(0, Math.min(2, index - Math.sign(dx))));
     touch.current = null;
   }
-  const book = books[data.id];
+  const book = example ? sampleBook : books[data.id];
   const step = steps.indexOf(view);
   const edit = (patch) => {
     update({ ...data, ...patch });
@@ -123,7 +127,7 @@ export default function Studio({ screen, id, close }) {
   }
   function start() {
     update({ ...blank, id: 0 });
-    setExample(false);
+
     mark(false);
     go("choose");
   }
@@ -384,11 +388,11 @@ export default function Studio({ screen, id, close }) {
             >
               {[0, 1, 2].map((i) => (
                 <div className={index === i ? "current" : ""} key={i}>
-                  <Spread data={data} index={i} />
+                  <Spread book={book} data={data} index={i} />
                 </div>
               ))}
             </div>
-            {index === 1 && (
+            {!example && index === 1 && (
               <div className="paths">
                 <strong>Como a história continua?</strong>
                 <div>
@@ -430,10 +434,10 @@ export default function Studio({ screen, id, close }) {
             </div>
             <div className="readerActions">
               {example ? (
-                <button className="primary" onClick={start}>
+                <a className="primary" href="#/create">
                   <Sparkles />
                   Criar meu livro
-                </button>
+                </a>
               ) : (
                 <>
                   <button className="plain" onClick={() => go("child")}>

@@ -277,3 +277,23 @@ test('publicação de coleções exige sessão administrativa e personalização
     await rm(dataDirectory,{recursive:true,force:true});
   }
 });
+
+test('a ilustração e a revisão seguem a escolha entre 3D e cartoon',async()=>{
+  for(const [style,description] of [['3d','animação 3D estilizada'],['cartoon','desenho cartoon 2D']]){
+    let checked=false;
+    const engine=createEngine('test-key', async(url,options)=>{
+      if(url.endsWith('/images/edits')){
+        const prompt=options.body.get('prompt');
+        assert.ok(prompt.includes(description));
+        assert.doesNotMatch(prompt,/Mantenha o rosto com aparência fotográfica/);
+        return Response.json({data:[{b64_json:'/9j/2Q=='}]});
+      }
+      assert.ok(options.body.includes(description));
+      assert.ok(options.body.includes('Aceite olhos e feições de desenho'));
+      checked=true;
+      return structured({issues:[],critical:false});
+    });
+    await engine.illustration({brief:{...brief,style},plan,index:0,anchor:image},()=>{});
+    assert.equal(checked,true);
+  }
+});

@@ -1,3 +1,4 @@
+import {artStyles,preferredStyle} from './styles.js';
 import {filePicker} from './upload.js';
 import {mountReader} from '../../reader.js';
 import {composeCover} from './cover.js';
@@ -36,7 +37,7 @@ const fields = [
 ];
 const newPerson = () => ({name:'',description:'',wardrobe:'',trait:'',photos:[]});
 const emptyDraft = () => ({
-  step:collection?1:0,brief:{title:collection?.title||'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:'realista',count:4,
+  step:collection?1:0,brief:{title:collection?.title||'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:admin?'realista':preferredStyle(),count:4,
     premise:collection?`Personalizar a aventura da Coleção WhizPic: ${collection.title}. Preserve o enredo e o desfecho do livro original.`:'',object:'',habit:'',message:'',consent:false,characters:[newPerson()]},
   plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false,assembly:false,assemblyPage:-1,replacePlan:false,reviewStory:true,storyApproved:false
 });
@@ -122,13 +123,20 @@ function coverWithTitle() {
   return composedCover.image;
 }
 
+function stylePicker(){
+  return `<fieldset class="creative-field"><legend>Estilo da ilustração</legend>
+    <div class="style-picker">${choices('style',artStyles.map(({id,label,description})=>
+      [id,label,description,'/assets/piloto/face-'+id+'.webp']),draft.brief.style)}</div>
+  </fieldset>`;
+}
+
 function basic() {
   const b=draft.brief;
   return `<div class="pilot-form">
     <fieldset class="creative-field"><legend>Escolha um universo</legend>
     ${choices('theme',themes.slice(0,4).map(([name,description,art])=>[name,name,description,art]),b.theme,true)}
     ${choices('theme',themes.slice(4).map(([name,icon])=>[name,`${icon} ${name}`]),b.theme)}</fieldset>
-    <p class="studio-art-note"><strong>Realismo WhizPic</strong> · Rostos naturais em um mundo ilustrado em 3D.</p>
+    ${stylePicker()}
     <div class="pilot-grid">
       ${select('readingAge','Idade de leitura',b.readingAge??'',[['','Usar faixa etária'],...Array.from({length:9},(_,index)=>[index+2,`${index+2} anos`])])}
       ${select('audience','Para quem é o livro?',b.audience,[['2–5','2 a 5 anos'],['6–10','6 a 10 anos']])}
@@ -142,7 +150,7 @@ function basic() {
 }
 
 function references() {
-  return `<div class="pilot-form">${draft.brief.characters.map((person,index)=>`<fieldset class="pilot-character">
+  return `<div class="pilot-form">${collection?stylePicker():''}${draft.brief.characters.map((person,index)=>`<fieldset class="pilot-character">
     <legend>Personagem ${index+1}</legend>
     <label>Nome <input data-person="${index}" data-field="name" maxlength="45" value="${esc(person.name)}" placeholder="Ex. Nina"></label>
     <label>Traços do rosto e do cabelo <small>Opcional quando há foto</small><textarea data-person="${index}" data-field="description" rows="2" maxlength="320" placeholder="Ex. Cachos curtos, olhos castanhos e sardas.">${esc(person.description)}</textarea></label>
@@ -315,7 +323,7 @@ function finalBook() {
 
 function renderSummary() {
   const ready=connection==='ready';
-  summary.innerHTML=`<h3>Seu projeto</h3><dl><dt>Título</dt><dd>${esc(draft.plan?.title||draft.brief.title||'Em definição')}</dd><dt>Páginas</dt><dd>${draft.brief.count} + capa</dd><dt>Elenco</dt><dd>${draft.brief.characters.length}</dd><dt>Arte</dt><dd>Realismo WhizPic</dd></dl>
+  summary.innerHTML=`<h3>Seu projeto</h3><dl><dt>Título</dt><dd>${esc(draft.plan?.title||draft.brief.title||'Em definição')}</dd><dt>Páginas</dt><dd>${draft.brief.count} + capa</dd><dt>Elenco</dt><dd>${draft.brief.characters.length}</dd><dt>Arte</dt><dd>${artStyles.find(s=>s.id===draft.brief.style)?.label || 'Ilustrado'}</dd></dl>
     <div class="connection" data-ready="${ready}"><strong>${ready?'Motor conectado':connection==='checking'?'Verificando o motor':'Motor indisponível neste endereço'}</strong>
     <p>${ready?'Texto e imagens são gerados sob demanda.':connection==='checking'?'Aguarde um instante.':'Você pode preencher o briefing e folhear um livro de exemplo.'}</p></div>
     <a class="text-link prototype-link" href="/assets/natal/">Ver exemplo de livro finalizado →</a>
@@ -493,7 +501,7 @@ cropForm.addEventListener('submit',event=>{
 cropDialog.addEventListener('close',()=>{cropping=null;});
 
 function briefForAPI() {
-  return {...draft.brief,style:'realista',...(collection?{collectionId:collection.id}:{}),characters:draft.brief.characters.map(({name,description,wardrobe,trait,photos})=>({name,description,wardrobe,trait,photos:photos.map(photo=>photo.url)}))};
+  return {...draft.brief,...(collection?{collectionId:collection.id}:{}),characters:draft.brief.characters.map(({name,description,wardrobe,trait,photos})=>({name,description,wardrobe,trait,photos:photos.map(photo=>photo.url)}))};
 }
 
 function prerequisites() {

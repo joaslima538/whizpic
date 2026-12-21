@@ -8,6 +8,7 @@ Use Node.js 22.12+ ou 24 e npm. Rode `npm ci`, `npm run build` e `npm start`. O 
 
 ## Página inicial e estúdio
 
+- Na abertura, compare **Realista**, **3D** e **Cartoon**. A preferência da aba acompanha a leitura de “Miguel e o dragão das nuvens” e projetos novos. Rascunhos existentes conservam o próprio estilo. No modo Realista o rosto tem acabamento fotográfico e o restante da cena é ilustrado. Tanto a comparação antes/depois quanto a leitura de exemplo usam personagens fictícios e imagens pré-geradas.
 - A página inicial oferece oito prévias rápidas com dois finais por conto. Nome, idade, foto da dedicatória e mensagem são processados no navegador. As prévias salvas ficam no IndexedDB do mesmo perfil. Não consomem créditos de IA.
 - A seção **Estúdio com IA** exibe originais ativos de `/api/collections`. O painel controla esses títulos, independentemente das prévias rápidas. A biblioteca local oferece um link para a estante do estúdio.
 - O build do serviço Node transforma `landing.html` no índice de produção e preserva o estúdio e as rotas `#/` existentes. A página e o estúdio carregam seus estilos separadamente. O `index.html` da raiz continua disponível para o site estático legado.

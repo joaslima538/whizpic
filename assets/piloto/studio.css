@@ -24,3 +24,9 @@
   .studio-heading{align-items:flex-start;flex-direction:column}
   .app-nav-item{min-width:0}
 }
+.style-picker .creative-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.style-picker .creative-choices button{display:flex;align-items:center;flex-direction:column;padding:12px 5px;gap:6px;text-align:center;border-radius:16px}
+.style-picker img{width:min(70px,100%);aspect-ratio:1;border-radius:50%}
+.style-picker strong{font-size:14px}
+.style-picker small{margin:4px auto 0;max-width:18ch;line-height:1.35}
+@media(max-width:480px){.style-picker .creative-choices{gap:5px}.style-picker strong{font-size:12px}}

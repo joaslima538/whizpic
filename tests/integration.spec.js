@@ -34,3 +34,60 @@ test("O painel controla os livros do Estúdio na nova página", async ({
   await expect(page.locator("#pilot-slot #editor")).not.toBeEmpty();
   expect(errors).toEqual([]);
 });
+test("O estilo selecionado acompanha as páginas e o novo projeto", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText(
+    "Realista",
+  );
+  for (const [label, id] of [
+    ["Realista", "realista"],
+    ["3D", "3d"],
+    ["Cartoon", "cartoon"],
+  ]) {
+    await page.getByRole("button", { name: label, exact: true }).click();
+    await expect(page.locator(".scene .selected")).toHaveAttribute(
+      "src",
+      "/art/hero-" + id + ".webp",
+    );
+    await page.getByText("Ver exemplo").click();
+    await expect(page.getByRole("dialog")).toContainText("Miguel e o dragão");
+    for (const n of [1, 2]) {
+      await page.keyboard.press("ArrowRight");
+      const scene = page.locator(".current .spread img");
+      await expect(scene).toHaveAttribute(
+        "src",
+        "/art/sample-" + id + "-" + n + ".webp",
+      );
+      await scene.evaluate((img) => img.decode());
+    }
+    await page.keyboard.press("Escape");
+  }
+  await page.getByRole("link", { name: "Criar meu livro" }).click();
+  const active = page.locator(".style-picker [aria-pressed=true]");
+  await expect(active).toContainText("Cartoon");
+  await page.locator("[data-choice-field=style][data-value=realista]").click();
+  await expect(active).toContainText("Realista");
+  await expect(page.locator("#summary")).toContainText("Realista");
+});
+
+test("Comparador acessível e logo inteira no rodapé", async ({ page }) => {
+  await page.goto("/");
+  const slider = page.getByRole("slider");
+  await slider.press("End");
+  await expect(slider).toHaveValue("100");
+  await slider.press("Home");
+  await expect(slider).toHaveValue("0");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    const logo = page.locator("footer .logo");
+    await expect(logo.locator("span")).toBeVisible();
+    expect(
+      await logo.evaluate(
+        (el) => el.offsetHeight / parseFloat(getComputedStyle(el).fontSize),
+      ),
+    ).toBeLessThan(1.4);
+  }
+});
