@@ -59,7 +59,7 @@ export function StyleScene() {
   );
 }
 
-export function PortraitDemo() {
+export function PortraitDemo({ pick }) {
   const [position, move] = useState(37);
   return (
     <section id="realismo" className="realism">
@@ -74,24 +74,16 @@ export function PortraitDemo() {
             <br />O universo é <em>novo.</em>
           </h2>
           <p>
-            No Estúdio, uma foto vira referência para o rosto. O traje, o corpo
-            e cada cantinho da aventura ganham traços de ilustração.
+            Uma foto vira referência para o rosto. O traje, o corpo e cada
+            cantinho da aventura ganham traços de ilustração.
           </p>
           <p className="hint">
             <MoveHorizontal size={23} />
             Arraste para comparar a foto e a ilustração
           </p>
-          <a
-            className="primary"
-            href="#/create"
-            onClick={() => {
-              try {
-                sessionStorage.setItem(styleKey, "realista");
-              } catch {}
-            }}
-          >
-            Criar no estilo realista <ArrowRight size={18} />
-          </a>
+          <button className="primary" onClick={pick}>
+            Testar com minha foto <ArrowRight size={18} />
+          </button>
         </div>
         <div className="compare" style={{ "--position": position + "%" }}>
           <img

@@ -13,9 +13,10 @@ import {
   Star,
   Plus,
   Heart,
-  WandSparkles,
+  Camera,
   BookHeart,
 } from "lucide-react";
+import PhotoPreview from "./PhotoPreview";
 import { StyleScene, PortraitDemo } from "./Showcase";
 import { books } from "./books";
 import Studio from "./Studio";
@@ -42,7 +43,7 @@ const steps = [
 const faq = [
   [
     "Como meu filho aparece nas ilustrações?",
-    "No Estúdio, escolha o estilo Realista e adicione uma foto com boa luz e o rosto visível. A IA usa os traços da criança como referência e desenha o restante da cena. As imagens desta página são exemplos. A semelhança pode variar.",
+    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria três retratos da mesma aventura. No Realista, o rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
   ],
   [
     "Posso criar sem enviar uma foto?",
@@ -58,7 +59,7 @@ const faq = [
   ],
   [
     "Onde ficam as fotos e os livros?",
-    "Nas prévias rápidas, tudo acontece no seu navegador. A foto fica na memória durante a criação e só é salva neste navegador se você guardar o livro. Para apagar, vá em Meus livros. Limpar os dados do site também apaga os livros. No Estúdio com IA, os dados da história e as fotos autorizadas são enviados para processamento pela OpenAI.",
+    "Na prévia com IA, a foto é enviada à OpenAI após sua autorização. A Whizpic não grava a foto nem os retratos em disco. Baixe os resultados antes de fechar. Nas prévias rápidas das coleções, tudo acontece no seu navegador. A foto fica na memória durante a criação e só é salva neste navegador se você guardar o livro. Para apagar, vá em Meus livros. Limpar os dados do site também apaga os livros. No Estúdio com IA, os dados da história e as fotos autorizadas são enviados para processamento pela OpenAI.",
   ],
   [
     "Posso baixar uma cópia?",
@@ -133,7 +134,7 @@ function Header({ open, filter }) {
             Meus livros
           </button>
           <a className="primary" href="#/create">
-            <Sparkles size={18} /> Criar livro
+            <Sparkles size={18} /> Criar meu livro
           </a>
         </div>
         <button
@@ -163,7 +164,7 @@ function Rays() {
     </svg>
   );
 }
-function Hero({ open }) {
+function Hero({ open, pick }) {
   return (
     <section className="hero">
       <div className="wrap herowrap">
@@ -184,15 +185,15 @@ function Hero({ open }) {
             <Rays />
           </h1>
           <p>
-            Transforme uma foto do seu filho em um livro personalizado, com o
-            rostinho dele em cada aventura.
+            Envie uma foto e veja seu filho em uma aventura de livro infantil
+            nos estilos Realista, 3D e Cartoon.
           </p>
           <div className="heroactions">
-            <a className="primary big" href="#/create">
-              <WandSparkles size={23} />
-              Criar meu livro
+            <button className="primary big" onClick={pick}>
+              <Camera size={23} />
+              Enviar foto
               <ArrowRight size={21} />
-            </a>
+            </button>
             <button className="example" onClick={() => open("sample")}>
               <span>
                 <Play size={15} fill="currentColor" />
@@ -373,6 +374,11 @@ function StudioCollection() {
 function App() {
   const [view, setView] = useState(null),
     [category, filter] = useState("Todas");
+  const input = useRef();
+  const photoSequence = useRef(0);
+  function pick() {
+    input.current.click();
+  }
   function open(screen, id = 0) {
     setView({ screen, id });
   }
@@ -380,9 +386,22 @@ function App() {
     <div id="inicio">
       <Header open={open} filter={filter} />
       <main>
-        <Hero open={open} />
+        <input
+          hidden
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-label="Foto para as três prévias"
+          ref={input}
+          onChange={(e) => {
+            const file = e.target.files[0];
+            e.target.value = "";
+            if (file)
+              setView({ screen: "photo", file, key: ++photoSequence.current });
+          }}
+        />
+        <Hero open={open} pick={pick} />
         <Collection {...{ open, category, filter }} />
-        <PortraitDemo />
+        <PortraitDemo pick={pick} />
         <section className="how" id="como">
           <div className="wrap">
             <h2>
@@ -440,7 +459,16 @@ function App() {
           </button>
         </div>
       </footer>
-      {view && <Studio {...view} close={() => setView(null)} />}
+      {view?.screen === "photo" ? (
+        <PhotoPreview
+          file={view.file}
+          key={view.key}
+          pick={pick}
+          close={() => setView(null)}
+        />
+      ) : (
+        view && <Studio {...view} close={() => setView(null)} />
+      )}
     </div>
   );
 }

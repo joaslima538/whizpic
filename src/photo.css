@@ -1,0 +1,254 @@
+input[hidden] {
+  display: none;
+}
+.photoDialog .inside {
+  padding: 16px 26px 22px;
+}
+.photoDialog .modalbar b,
+.photoPrivacy,
+.photoTools,
+.photoStyles,
+.photoSamples,
+.photoSamples span,
+.photoStatus,
+.sourcePhoto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.photoDialog h2#photoTitle {
+  display: block;
+  margin: 12px auto 20px;
+}
+.photoCheck {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px;
+  background: #fff8eb;
+  text-align: left;
+  border-radius: 20px;
+}
+.photoCheck img {
+  width: 34%;
+  height: 152px;
+  object-fit: contain;
+  background: #f4ead9;
+  border-radius: 12px;
+}
+.photoCheck p {
+  font-size: 15px;
+  margin-top: 6px;
+}
+.photoCheck strong {
+  font-size: 17px;
+  font-weight: 900;
+}
+.photoSamples {
+  gap: 24px;
+  margin: 18px auto 0;
+}
+.photoSamples span {
+  font-size: 15px;
+  font-weight: 900;
+}
+.photoSamples img,
+.photoStyles img {
+  width: 40px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.photoDialog .photoStatus {
+  font-size: 14px;
+  margin: 10px 0 16px;
+}
+.permission {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 15px 0 22px;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 700;
+  cursor: pointer;
+}
+.permission input[type="checkbox"] {
+  width: 21px;
+  height: 21px;
+  flex: none;
+  cursor: pointer;
+  accent-color: var(--purple);
+  margin: 0;
+  padding: 0;
+  outline-offset: 2px;
+}
+.photoTools {
+  margin: 18px auto;
+  gap: 24px;
+  font-size: 15px;
+  color: var(--purple);
+}
+.photoPrivacy {
+  font-size: 13px;
+}
+.photoPrivacy svg {
+  flex: none;
+}
+.photoResult {
+  position: relative;
+  background: linear-gradient(140deg, #fff1d8, #f2eaff);
+  border-radius: 22px;
+  overflow: hidden;
+  aspect-ratio: 1;
+  margin: auto;
+  width: min(100%, 45dvh, 435px);
+}
+.photoResult > img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+.sourcePhoto {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  background: #fff;
+  border-radius: 30px;
+  padding: 4px 12px 4px 4px;
+  font-size: 14px;
+  box-shadow: 0 2px 14px #21194c33;
+}
+.sourcePhoto img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.photoIssue,
+.photoWaiting {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  position: absolute;
+  inset: 0 0 26px;
+  padding: 22px;
+  color: var(--purple);
+}
+.photoWaiting strong {
+  font-size: 19px;
+}
+.photoStyles {
+  margin: 15px auto 0;
+  gap: 8px;
+}
+.photoStyles button {
+  background: #f6f1ff;
+  border-radius: 30px;
+  flex: 1;
+  min-height: 51px;
+  font-size: 15px;
+  line-height: 1.1;
+  padding: 4px 8px;
+}
+.photoStyles [aria-pressed="true"] {
+  background: var(--purple);
+  color: white;
+}
+.photoDialog .turn {
+  animation: spin 1.3s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .photoDialog .turn {
+    animation: none;
+  }
+}
+@media (max-width: 560px) {
+  .photoDialog .inside {
+    padding: 12px 15px 20px;
+  }
+  .photoDialog h2#photoTitle {
+    font-size: 23px;
+    margin: 12px 0 16px;
+  }
+  .photoCheck {
+    gap: 10px;
+    padding: 10px;
+  }
+  .photoCheck img {
+    height: 130px;
+  }
+  .photoCheck strong {
+    font-size: 15px;
+  }
+  .photoCheck p,
+  .photoDialog .photoStatus,
+  .permission {
+    font-size: 13px;
+  }
+  .photoStyles {
+    gap: 5px;
+  }
+  .photoStyles button {
+    font-size: 13px;
+    flex-direction: column;
+    gap: 5px;
+    border-radius: 14px;
+    padding: 6px 3px;
+  }
+  .photoSamples {
+    gap: 14px;
+  }
+  .photoSamples span {
+    flex-direction: column;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .photoTools {
+    gap: 14px;
+    font-size: 14px;
+  }
+  .photoPrivacy {
+    font-size: 12px;
+  }
+}
+.framePhoto {
+  color: var(--purple);
+  margin-top: 10px;
+  gap: 5px;
+  font-size: 14px;
+  text-align: left;
+}
+.photoDialog canvas {
+  display: block;
+  width: min(100%, 40dvh, 360px);
+  height: auto;
+  border-radius: 18px;
+  touch-action: none;
+  cursor: grab;
+  margin: 16px auto;
+}
+.photoDialog canvas:active {
+  cursor: grabbing;
+}
+.photoZoom {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  max-width: 350px;
+  margin: auto;
+}
+.photoZoom input {
+  accent-color: var(--purple);
+  height: 32px;
+  padding: 0;
+  margin: 0;
+}

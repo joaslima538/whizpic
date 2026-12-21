@@ -8,6 +8,11 @@ Use Node.js 22.12+ ou 24 e npm. Rode `npm ci`, `npm run build` e `npm start`. O 
 
 ## Página inicial e estúdio
 
+- **Enviar foto** abre a prévia com IA na página inicial. A pessoa escolhe um JPG, PNG ou WebP de até 15 MB, ajusta o enquadramento se quiser e autoriza o envio. O navegador gera um JPEG sem os metadados originais e envia uma vez por lote. A Whizpic encaminha a referência à OpenAI em cada edição. Cada estilo usa uma chamada de imagem e uma unidade de `PILOT_HOURLY_LIMIT`. Realista usa qualidade alta e os outros estilos usam qualidade média. A fidelidade de entrada é alta nos modelos compatíveis.
+- As prévias ficam na memória e são acessíveis apenas à sessão da tarefa. O navegador pede a exclusão ao terminar ou cancelar. Tarefas de prévia concluídas que restarem no servidor expiram em cinco minutos e a limpeza roda a cada minuto. O histórico administrativo registra o resultado da operação sem fotos. O cliente pode comparar, baixar ou tentar novamente só um estilo. O processamento do provedor segue as condições de dados da conta da OpenAI.
+- A prévia exige `OPENAI_API_KEY` no serviço Node e acesso à edição de imagens. Os testes usam um provedor simulado. Para verificar a qualidade, use uma foto autorizada com boa luz e um único rosto de frente.
+
+
 - Na abertura, compare **Realista**, **3D** e **Cartoon**. A preferência da aba acompanha a leitura de “Miguel e o dragão das nuvens” e projetos novos. Rascunhos existentes conservam o próprio estilo. No modo Realista o rosto tem acabamento fotográfico e o restante da cena é ilustrado. Tanto a comparação antes/depois quanto a leitura de exemplo usam personagens fictícios e imagens pré-geradas.
 - A página inicial oferece oito prévias rápidas com dois finais por conto. Nome, idade, foto da dedicatória e mensagem são processados no navegador. As prévias salvas ficam no IndexedDB do mesmo perfil. Não consomem créditos de IA.
 - A seção **Estúdio com IA** exibe originais ativos de `/api/collections`. O painel controla esses títulos, independentemente das prévias rápidas. A biblioteca local oferece um link para a estante do estúdio.

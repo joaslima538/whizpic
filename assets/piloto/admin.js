@@ -18,7 +18,7 @@ const sections={
   production:['Produção','Acompanhe a atividade recente do motor de IA.'],
   settings:['Configurações','Consulte o estado dos serviços e os limites do estúdio.']
 };
-const operations={plan:'Roteiro',illustration:'Ilustração',audio:'Transcrição',interview:'Entrevista',realtime:'Sessão de voz',speech:'Síntese de voz'};
+const operations={preview:'Prévia da página inicial',plan:'Roteiro',illustration:'Ilustração',audio:'Transcrição',interview:'Entrevista',realtime:'Sessão de voz',speech:'Síntese de voz'};
 const date=time=>new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short',timeZone:'America/Sao_Paulo'}).format(time);
 const dateLabel=day=>day.slice(8)+'/'+day.slice(5,7);
 const reportDays=()=>sessionStorage.getItem('whiz-admin-days')==='30'?30:7;

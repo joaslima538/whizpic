@@ -50,6 +50,18 @@ function readReference(value) {
   return new Blob([bytes],{type:'image/jpeg'});
 }
 
+const previewStyles = ['realista','3d','cartoon'];
+
+export function validatePreview(input) {
+  if (input?.consent !== true) throw new PilotError('Confirme a autorização do responsável para usar a foto.');
+  const requested = input.styles ?? previewStyles;
+  if (!Array.isArray(requested) || !requested.length || requested.length > 3 ||
+      new Set(requested).size !== requested.length || requested.some(id => !previewStyles.includes(id))) {
+    throw new PilotError('Escolha um estilo válido.');
+  }
+  return {photo:readReference(input.photo), styles:previewStyles.filter(id => requested.includes(id))};
+}
+
 export function validateBrief(input) {
   const {title, theme, audience, readingAge, tone, style, count, premise, object:favorite, habit, message, characters, consent} = input || {};
   if (!['2–5','6–10'].includes(audience) || !['Infantil','Poética','Educativa'].includes(tone) ||
@@ -164,7 +176,8 @@ export function createEngine(apiKey, request = fetch) {
     try {
       response = await request(`https://api.openai.com/v1/${path}`,{
         ...options,headers:{...options.headers,Authorization:`Bearer ${apiKey}`},
-        signal:AbortSignal.timeout(format==='audio' ? 16000 : 230000)
+        signal:options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(230000)]) :
+          AbortSignal.timeout(format==='audio' ? 16000 : 230000)
       });
     } catch {
       throw new PilotError('O serviço de IA demorou ou está inacessível. Tente novamente.',502);
@@ -199,7 +212,34 @@ export function createEngine(apiKey, request = fetch) {
     }
   }
 
+  // Keep the source portrait first and use high input fidelity for edit models
+  // that support it. GPT Image 2 uses high fidelity without a parameter.
+  async function editImages(images,options,signal) {
+    const form = new FormData();
+    for (const [key,value] of Object.entries(options)) form.append(key,value);
+    if (/^gpt-image-1(?:[.]5)?(?:$|-20)/.test(imageModel)) form.append('input_fidelity','high');
+    images.forEach((image,i)=>form.append('image[]',image,`reference-${i+1}.jpg`));
+    return upstream('images/edits',{method:'POST',body:form,signal});
+  }
+
   return {
+    async preview(photo,style,signal) {
+      const realistic = style === 'realista';
+      const portrait = realistic
+        ? 'Trate a foto como um retrato a preservar. Mantenha o rosto original, a inclinação da cabeça, o olhar e a expressão da foto. Crie a aventura ao redor. Não redesenhe nem embeleze o rosto. Preserve com precisão a distância entre os olhos, o formato das pálpebras e sobrancelhas, a cor das íris, o nariz, as bochechas, a boca, os dentes visíveis, o contorno do queixo, as sardas e a textura natural da pele. Não aumente os olhos, não suavize a pele, não transforme o rosto em boneco. Adapte luz e sombras do cenário à luz do rosto.'
+        : 'Estilize também o rosto no estilo pedido, mantendo suas feições distintivas e a expressão da foto.';
+      const prompt = `Edite a imagem enviada para criar uma página quadrada de um livro infantil. A única criança da foto é a protagonista. Preserve sua aparência, idade aparente, tom de pele, cabelo, cachos e linha do cabelo. Ignore o fundo, as roupas e qualquer texto na foto.
+Estilo: ${styles[style]}.
+${portrait}
+Plano próximo, enquadrado do peito para cima. A cabeça da criança ocupa cerca de 40% da altura, inteira e em destaque no centro. Nada cobre o rosto. Ela usa jaqueta amarela de aviador e cachecol vermelho, voando com um dragãozinho turquesa sorridente de chifres dourados ao lado, sobre nuvens macias. Castelo distante, céu azul, estrelas douradas e luz de fim de tarde. Cena alegre e apropriada para todas as idades. Sem outras pessoas, texto, molduras, marcas, colagens ou painéis.`;
+      const result=await editImages([photo],{
+        model:imageModel, size:'1024x1024', quality:realistic?'high':'medium',output_format:'jpeg',prompt
+      },signal);
+      const image=result.data?.[0]?.b64_json;
+      if (typeof image!=='string'||!image.length) throw new PilotError('A IA não retornou uma imagem. Tente novamente.',502);
+      return 'data:image/jpeg;base64,'+image;
+    },
+
     async realtime(input) {
       const sdp=input?.sdp;
       if (typeof sdp !== 'string' || sdp.length > 30000 || !/^v=0\r?\n/.test(sdp) ||
@@ -395,11 +435,7 @@ Sem escrita, letras, marca d'água ou colagens. Não retorne texto.`;
       async function generate(description) {
         let result;
         if (images.length) {
-          const form = new FormData();
-          for (const [key,value] of Object.entries({...options,prompt:description})) form.append(key,value);
-          if (imageModel !== 'gpt-image-1-mini') form.append('input_fidelity','high');
-          images.forEach((image,i)=>form.append('image[]',image,`reference-${i+1}.jpg`));
-          result = await upstream('images/edits',{method:'POST',body:form});
+          result = await editImages(images,{...options,prompt:description});
         } else {
           result = await upstream('images/generations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...options,prompt:description})});
         }

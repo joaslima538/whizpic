@@ -4,7 +4,7 @@ import {createReadStream} from 'node:fs';
 import {stat} from 'node:fs/promises';
 import {resolve, extname, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {createEngine,PilotError} from './engine.mjs';
+import {createEngine,PilotError,validatePreview} from './engine.mjs';
 import {createCatalog} from './catalog.mjs';
 import {createOperations} from './operations.mjs';
 
@@ -119,6 +119,44 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
 
   const cleanup = setInterval(expire,60000).unref();
 
+  // One upload, one session-scoped job. Reserve the cost of all requested
+  // images up front, but never exceed the shared upstream concurrency limit.
+  function startPreview(res,owner,{photo,styles}) {
+    if (starts.length + styles.length > hourlyLimit) throw new PilotError('O limite de imagens desta hora foi atingido. Tente mais tarde.',429);
+    if ([...jobs.values()].some(job=>job.owner===owner && job.preview && job.state==='running')) {
+      throw new PilotError('Você já tem uma prévia em andamento.',429);
+    }
+    const id=randomUUID();
+    const controller=new AbortController();
+    const job={owner,state:'running',preview:{},controller};
+    jobs.set(id,job);
+    starts.push(...styles.map(()=>Date.now()));
+    const slots=Math.min(styles.length,2-running);
+    running+=slots;
+    json(res,202,{id});
+
+    async function worker(){
+      try {
+        while(styles.length && !controller.signal.aborted){
+          const style=styles.shift();
+          try {
+            const image=await engine.preview(photo,style,controller.signal);
+            job.preview[style]={image};
+          } catch(error) {
+            job.preview[style]={error:error instanceof PilotError?error.message:'Não conseguimos criar esta imagem.'};
+          }
+          await log('jobs',{operation:'preview',status:job.preview[style].image?'completed':'failed'});
+        }
+      } finally {
+        running--;
+      }
+    }
+    Promise.all(Array.from({length:slots},worker)).finally(()=>{
+      job.state='done';
+      job.expires=Date.now()+5*60_000;
+    });
+  }
+
   async function api(req, res, path) {
     const ready = Boolean(engine && (studioSessions || secret.length >= 12));
     if (!ready) return json(res,503,{ready:false,error:'Conecte o provedor de IA e configure uma chave de acesso ao piloto.'});
@@ -135,18 +173,24 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       const job = jobs.get(match[1]);
       if (!job || job.owner!==owner) return json(res,404,{error:'Esta tarefa expirou. Você pode iniciar a etapa novamente.'});
       if (req.method === 'DELETE') {
-        if (job.state === 'running') return json(res,409,{error:'A geração ainda está em andamento.'});
+        if (job.controller) job.controller.abort();
+        else if (job.state === 'running') return json(res,409,{error:'A geração ainda está em andamento.'});
         jobs.delete(match[1]);
         return json(res,200,{deleted:true});
       }
+      if (job.preview) {
+        const seen=new URL(req.url,'http://localhost').searchParams.getAll('seen');
+        const preview=Object.fromEntries(Object.entries(job.preview).filter(([key])=>!seen.includes(key)));
+        return json(res,200,{state:job.state,preview});
+      }
       return json(res,200,{state:job.state,stage:job.stage,result:job.result,error:job.error});
     }
-    const operation = /^\/api\/pilot\/(plan|illustration|audio|interview|realtime|speech)$/.exec(path)?.[1];
+    const operation = /^\/api\/pilot\/(preview|plan|illustration|audio|interview|realtime|speech)$/.exec(path)?.[1];
     if (!operation || req.method !== 'POST') return json(res,404,{error:'Etapa não encontrada.'});
     expire();
     if (running >= 2 || jobs.size >= 32) throw new PilotError('O piloto está ocupado. Aguarde um momento e tente novamente.',429);
     if (starts.length >= hourlyLimit) throw new PilotError('O limite de gerações desta hora foi atingido.',429);
-    const input = await readBody(req);
+    const input = await readBody(req,operation==='preview'?1600000:undefined);
     let source;
     if (operation==='plan' && input?.collectionId) {
       const item=await catalog.get(input.collectionId);
@@ -155,6 +199,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     // Recheck after consuming the request body so slow uploads cannot bypass the limits.
     expire();
     if (running >= 2 || jobs.size >= 32 || starts.length >= hourlyLimit) throw new PilotError('O limite de gerações foi atingido. Tente novamente mais tarde.',429);
+    if (operation === 'preview') return startPreview(res,owner,validatePreview(input));
     if (operation === 'realtime' || operation === 'speech') {
       running++;
       starts.push(Date.now());

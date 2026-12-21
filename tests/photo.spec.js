@@ -1,0 +1,167 @@
+import { test, expect } from "@playwright/test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createPilotServer } from "../server/index.mjs";
+import { createEngine } from "../server/engine.mjs";
+
+async function visit(page, request) {
+  const dataDirectory = await mkdtemp(join(tmpdir(), "photo-test-"));
+  const engine = createEngine("test-only", request);
+  const server = createPilotServer({
+    studioSessions: true,
+    engine,
+    dataDirectory,
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  await page.goto("http://127.0.0.1:" + server.address().port + "/");
+  return async () => {
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    await rm(dataDirectory, { recursive: true, force: true });
+  };
+}
+
+async function choose(page, label, file) {
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: label, exact: true }).click();
+  await (await chooser).setFiles(file);
+}
+
+test("Foto na página inicial, três estilos, comparar e baixar", async ({
+  page,
+}, testInfo) => {
+  const edits = [];
+  const stop = await visit(page, async (url, { body }) => {
+    edits.push({
+      url,
+      prompt: body.get("prompt"),
+      source: body.get("image[]"),
+      quality: body.get("quality"),
+      fidelity: body.get("input_fidelity"),
+    });
+    const style = ["realista", "3d", "cartoon"][edits.length - 1];
+    const jpg = await readFile(
+      "public/art/sample-" + style + "-1.webp",
+      "base64",
+    );
+    return Response.json({ data: [{ b64_json: jpg }] });
+  });
+  try {
+    const uploads = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST") uploads.push(req.postDataJSON());
+    });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: testInfo.outputPath("inicio.png") });
+    await choose(page, "Enviar foto", "public/art/portrait-0.webp");
+    const button = page.getByRole("button", { name: "Gerar 3 prévias" });
+    await expect(button).toBeDisabled();
+    await page.getByRole("checkbox").check();
+    await choose(page, "Trocar foto", "public/art/portrait-0.webp");
+    await expect(button).toBeDisabled();
+    await expect(page.getByAltText("Foto selecionada")).toBeVisible();
+    await page.getByRole("button", { name: "Enquadrar rosto" }).click();
+    await page.getByRole("dialog").getByRole("slider").press("End");
+    await page.locator("canvas").press("ArrowLeft");
+    await page.getByText("Usar recorte").click();
+    await expect(page.getByAltText("Foto selecionada")).toBeVisible();
+    expect(uploads).toHaveLength(0);
+    await page.getByRole("checkbox").check();
+    await page.screenshot({ path: testInfo.outputPath("consent.png") });
+    await button.click();
+    await expect(page.getByText(/3 de 3 prévias prontas/)).toBeVisible({
+      timeout: 12000,
+    });
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0].consent).toBe(true);
+    expect(edits).toHaveLength(3);
+    for (const edit of edits) {
+      expect(edit.url).toBe("https://api.openai.com/v1/images/edits");
+      expect(edit.source.type).toBe("image/jpeg");
+      expect(
+        Buffer.from(await edit.source.arrayBuffer()).toString("base64"),
+      ).toBe(uploads[0].photo.split(",")[1]);
+      expect(edit.fidelity).toBe("high");
+    }
+    expect(edits[0].quality).toBe("high");
+    expect(edits[0].prompt).toContain("distância entre os olhos");
+    expect(edits[1].prompt).toContain("animação 3D estilizada");
+    expect(edits[2].prompt).toContain("desenho cartoon 2D");
+    await page.screenshot({ path: testInfo.outputPath("resultado.png") });
+    const dialog = page.getByRole("dialog");
+    for (const label of ["Realista", "3D", "Cartoon"]) {
+      await dialog.getByRole("button", { name: label, exact: true }).click();
+      await dialog
+        .getByAltText("Prévia " + label)
+        .evaluate((img) => img.decode());
+      const download = page.waitForEvent("download");
+      await dialog.getByRole("link", { name: "Baixar " + label }).click();
+      expect((await download).suggestedFilename()).toBe(
+        "whizpic-" + label.toLowerCase() + ".jpg",
+      );
+    }
+    await dialog.getByText("Ver foto").click();
+    await expect(dialog.getByAltText("Foto original")).toBeVisible();
+    await dialog.getByText("Apagar e fechar").click();
+    await expect(dialog).toHaveCount(0);
+    expect(new URL(page.url()).hash).toBe("");
+    expect(await page.evaluate(() => localStorage.length)).toBe(0);
+  } finally {
+    await stop();
+  }
+});
+
+test("Falha isolada permite gerar somente o estilo que faltou", async ({
+  page,
+}) => {
+  let attempts = 0;
+  const stop = await visit(page, async (url, { body }) => {
+    if (body.get("prompt").includes("cartoon 2D") && attempts++ === 0)
+      return Response.json({ error: {} }, { status: 500 });
+    return Response.json({
+      data: [
+        {
+          b64_json: await readFile(
+            "public/art/sample-realista-1.webp",
+            "base64",
+          ),
+        },
+      ],
+    });
+  });
+  try {
+    const batches = [];
+    page.on("request", (req) => {
+      if (req.method() === "POST") batches.push(req.postDataJSON().styles);
+    });
+    await choose(page, "Testar com minha foto", "public/art/portrait-0.webp");
+    await page.getByRole("checkbox").check();
+    await page.getByRole("button", { name: "Gerar 3 prévias" }).click();
+    await page
+      .getByRole("dialog")
+      .getByText("Cartoon", { exact: true })
+      .click();
+    await page.getByText("Tentar Cartoon de novo").click();
+    await expect(page.getByText(/3 de 3 prévias prontas/)).toBeVisible({
+      timeout: 12000,
+    });
+    expect(batches).toEqual([["realista", "3d", "cartoon"], ["cartoon"]]);
+  } finally {
+    await stop();
+  }
+});
+
+test("Bloqueia fotos inválidas e informa quando o serviço não está disponível", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await choose(page, "Enviar foto", "assets/piloto/face-realista.webp");
+  await expect(page.getByRole("alert")).toContainText("pequena demais");
+  await choose(page, "Escolher outra foto", "public/art/portrait-0.webp");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Gerar 3 prévias" }).click();
+  await expect(page.getByRole("alert")).toContainText("indisponível");
+  await expect(page.getByText("Baixar Realista")).toHaveCount(0);
+});

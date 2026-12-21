@@ -297,3 +297,43 @@ test('a ilustração e a revisão seguem a escolha entre 3D e cartoon',async()=>
     assert.equal(checked,true);
   }
 });
+
+test('prévias exigem autorização, respeitam cotas e ficam isoladas por sessão',async()=>{
+  const directory=await mkdtemp(join(tmpdir(),'whizpic-preview-'));
+  const calls=[];
+  const engine={preview:async(photo,style,signal)=>{
+    calls.push(style);
+    if(style==='realista')return image;
+    return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));
+  }};
+  const server=createPilotServer({studioSessions:true,engine,hourlyLimit:3,dataDirectory:directory});
+  try{
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const base='http://127.0.0.1:'+server.address().port+'/api/pilot/';
+    async function login(){
+      const response=await fetch(base+'status');
+      return {cookie:response.headers.get('set-cookie').split(';')[0],'Content-Type':'application/json'};
+    }
+    const owner=await login(),other=await login();
+    const send=(patch={})=>fetch(base+'preview',{headers:owner,method:'POST',body:JSON.stringify({consent:true,photo:image,...patch})});
+    assert.equal((await send({consent:false})).status,400);
+    assert.equal((await send({styles:['3d','3d']})).status,400);
+    assert.equal((await send({photo:'invalid'})).status,400);
+    assert.deepEqual(calls,[]);
+    const {id}=await (await send()).json();
+    const path=base+'jobs/'+id;
+    assert.equal((await fetch(path,{headers:other})).status,404);
+    assert.equal((await fetch(path,{headers:other,method:'DELETE'})).status,404);
+    const progress=await (await fetch(path,{headers:owner})).json();
+    assert.equal(progress.state,'running');
+    assert.equal(progress.preview.realista.image,image);
+    assert.deepEqual((await (await fetch(path+'?seen=realista',{headers:owner})).json()).preview,{});
+    assert.equal((await fetch(path,{headers:owner,method:'DELETE'})).status,200);
+    assert.equal((await fetch(path,{headers:owner})).status,404);
+    assert.equal((await send()).status,429);
+    assert.deepEqual(calls.slice(0,2),['realista','3d']);
+  }finally{
+    await new Promise(resolve=>server.close(resolve));
+    await rm(directory,{recursive:true,force:true});
+  }
+});
