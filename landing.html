@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#fffaf1" />
+    <meta
+      name="description"
+      content="Escolha uma aventura e crie um livro infantil com nome, foto e dedicatória. Folheie sua prévia grátis na Whizpic."
+    />
+    <link rel="icon" href="/star.svg" />
+    <link vite-ignore rel="manifest" href="/manifest.webmanifest" />
+    <title>Whizpic • Livros infantis personalizados</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <template id="studio-shell">
+      <a class="skip" href="#main">Pular para o conteúdo</a>
+      <div id="site"></div>
+      <dialog id="modal" aria-labelledby="modal-title">
+        <div id="modal-content"></div>
+      </dialog>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </template>
+    <script type="module" src="/src/router.js"></script>
+  </body>
+</html>

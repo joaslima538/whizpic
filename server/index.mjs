@@ -11,7 +11,7 @@ import {createOperations} from './operations.mjs';
 const types = {
   '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json',
-  '.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.pdf':'application/pdf',
+  '.svg':'image/svg+xml','.woff':'font/woff','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.pdf':'application/pdf',
   '.txt':'text/plain; charset=utf-8'
 };
 const lifetime = 20 * 60 * 1000;

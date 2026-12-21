@@ -2,10 +2,26 @@
   "name": "whizpic-studio",
   "private": true,
   "type": "module",
-  "engines": {"node": ">=22"},
+  "engines": {
+    "node": "^22.12.0 || >=24"
+  },
   "scripts": {
     "build": "node server/build.mjs",
     "start": "node server/index.mjs",
-    "test": "node --test server/pilot.test.mjs"
+    "test": "node --test server/pilot.test.mjs",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/nunito": "^5.3.1",
+    "@fontsource/fredoka-one": "^5.3.1",
+    "idb-keyval": "^6.3.0",
+    "lucide-react": "^1.94.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.4"
   }
 }

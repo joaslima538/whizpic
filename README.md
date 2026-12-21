@@ -4,7 +4,13 @@ Estúdio web para criar livros infantis personalizados. O Crie do Zero, a Coleç
 
 ## Executar
 
-Use Node.js 22 ou superior. Rode `npm run build` e `npm start`. O servidor escuta em `http://localhost:4260`. Rode `npm test` para validar os fluxos da API.
+Use Node.js 22.12+ ou 24 e npm. Rode `npm ci`, `npm run build` e `npm start`. O servidor escuta em `http://localhost:4260`. Rode `npm test` para validar os fluxos da API. Para testar a interface, use `npm run test:e2e`. A suíte compila o site, inicia o servidor Node na porta 4173 com catálogo temporário e usa Chromium em `/usr/bin/chromium`, em `CHROMIUM_PATH` ou instalado por `npx playwright install chromium`.
+
+## Página inicial e estúdio
+
+- A página inicial oferece oito prévias rápidas com dois finais por conto. Nome, idade, foto da dedicatória e mensagem são processados no navegador. As prévias salvas ficam no IndexedDB do mesmo perfil. Não consomem créditos de IA.
+- A seção **Estúdio com IA** exibe originais ativos de `/api/collections`. O painel controla esses títulos, independentemente das prévias rápidas. A biblioteca local oferece um link para a estante do estúdio.
+- O build do serviço Node transforma `landing.html` no índice de produção e preserva o estúdio e as rotas `#/` existentes. A página e o estúdio carregam seus estilos separadamente. O `index.html` da raiz continua disponível para o site estático legado.
 
 | Variável | Uso |
 | --- | --- |

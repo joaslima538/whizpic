@@ -1,0 +1,437 @@
+import React, { useState, useRef, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  BookOpen,
+  ChevronDown,
+  Sparkles,
+  ArrowRight,
+  ChevronRight,
+  ChevronLeft,
+  Play,
+  Menu,
+  X,
+  Star,
+  Plus,
+  Heart,
+  WandSparkles,
+  Camera,
+  BookHeart,
+} from "lucide-react";
+import { books } from "./books";
+import Studio from "./Studio";
+import { platformAPI } from "../assets/piloto/studio.js";
+import "@fontsource-variable/nunito";
+import "@fontsource/fredoka-one/latin-400.css";
+import "./style.css";
+
+const categories = ["Todas", ...new Set(books.map((b) => b.category))];
+const steps = [
+  [
+    BookHeart,
+    "Escolha uma história",
+    "Explore as coleções e escolha a aventura que mais combina com a criança.",
+  ],
+  [
+    Camera,
+    "Dê seu toque",
+    "Inclua o nome e a idade. Se quiser, adicione uma foto e uma dedicatória.",
+  ],
+  [
+    WandSparkles,
+    "Veja a magia acontecer",
+    "Folheie o livro, escolha o final e salve para ler de novo quando quiser.",
+  ],
+];
+const faq = [
+  [
+    "Como a personalização funciona?",
+    "O nome e a idade da criança entram no texto. Durante a leitura, vocês podem escolher entre dois finais. A foto opcional aparece ao lado da dedicatória. As ilustrações de cada aventura são fixas.",
+  ],
+  [
+    "Preciso pagar para ver o livro?",
+    "Você pode criar, ler e salvar os oito livros digitais de graça e sem cadastro. Não oferecemos impressão ou entrega de livros físicos.",
+  ],
+  [
+    "Onde ficam as fotos e os livros?",
+    "Nas prévias rápidas, tudo acontece no seu navegador. A foto fica na memória durante a criação e só é salva neste navegador se você guardar o livro. Para apagar, vá em Meus livros. Limpar os dados do site também apaga os livros. No Estúdio com IA, os dados da história e as fotos autorizadas são enviados para processamento pela OpenAI.",
+  ],
+  [
+    "Posso baixar uma cópia?",
+    "Sim! No leitor, use Imprimir / PDF. Na janela de impressão, escolha salvar como PDF, se disponível no seu dispositivo.",
+  ],
+];
+function Logo() {
+  return (
+    <a className="logo" href="#inicio" aria-label="Whizpic, início">
+      wh
+      <span>
+        i<Star size={16} strokeWidth={3.6} fill="currentColor" />
+      </span>
+      zpic
+    </a>
+  );
+}
+function Header({ open, filter }) {
+  const [menu, setMenu] = useState(false),
+    [drop, setDrop] = useState(false);
+  const header = useRef();
+  function close() {
+    setMenu(false);
+    setDrop(false);
+  }
+  useEffect(() => {
+    const outside = (e) => {
+      if (!header.current.contains(e.target)) close();
+    };
+    const escape = (e) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, []);
+  return (
+    <header
+      ref={header}
+      onClick={(e) => {
+        if (e.target.closest("a,.actions button")) close();
+      }}
+    >
+      <div className="wrap bar">
+        <Logo />
+        <nav className={menu ? "active" : ""}>
+          <a className="home" href="#inicio">
+            Início
+          </a>
+          <div className="drop">
+            <button aria-expanded={drop} onClick={() => setDrop(!drop)}>
+              Coleções <ChevronDown size={16} />
+            </button>
+            {drop && (
+              <div className="dropdown">
+                {categories.map((c) => (
+                  <a href="#colecoes" key={c} onClick={() => filter(c)}>
+                    {c === "Todas" ? "Todas as coleções" : c}
+                  </a>
+                ))}
+                <a href="#estudio">Coleção do Estúdio</a>
+              </div>
+            )}
+          </div>
+          <a href="#como">Como funciona</a>
+          <a href="#estudio">Estúdio IA</a>
+        </nav>
+        <div className="actions">
+          <button className="my" onClick={() => open("library")}>
+            <BookOpen size={21} />
+            Meus livros
+          </button>
+          <button className="primary" onClick={() => open("choose")}>
+            <Sparkles size={18} /> Criar livro
+          </button>
+        </div>
+        <button
+          className="toggle"
+          aria-label="Menu"
+          aria-expanded={menu}
+          onClick={() => setMenu(!menu)}
+        >
+          {menu ? <X /> : <Menu />}
+        </button>
+      </div>
+    </header>
+  );
+}
+function Rays() {
+  return (
+    <svg
+      className="rays"
+      viewBox="0 0 50 50"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="6"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M8 24L14 6M20 30L40 15M25 42L43 40" />
+    </svg>
+  );
+}
+function Hero({ open }) {
+  return (
+    <section className="hero">
+      <div className="wrap herowrap">
+        <div className="copy">
+          <h1>
+            Seu filho é o<br />
+            <span>
+              protagonista
+              <svg aria-hidden="true" viewBox="0 0 440 25">
+                <path
+                  d="M3 18 Q156 -9 357 6 Q415 11 438 21 Q300 8 206 13 Q94 16 8 25 Q-1 25 3 18"
+                  fill="#ffcb37"
+                />
+              </svg>
+            </span>
+            <br />
+            da história!
+            <Rays />
+          </h1>
+          <p>
+            Crie um livro infantil personalizado com o nome e a foto de quem
+            você mais ama.
+          </p>
+          <div className="heroactions">
+            <button className="primary big" onClick={() => open("choose")}>
+              <WandSparkles size={23} />
+              Criar prévia grátis
+              <ArrowRight size={21} />
+            </button>
+            <button className="example" onClick={() => open("sample")}>
+              <span>
+                <Play size={15} fill="currentColor" />
+              </span>{" "}
+              Ver exemplo
+            </button>
+          </div>
+        </div>
+        <img
+          className="world"
+          src="/art/world.webp"
+          fetchPriority="high"
+          alt="Um pequeno herói de capa vermelha e um dragão voam das páginas de um livro mágico"
+        />
+      </div>
+      <svg
+        aria-hidden="true"
+        className="wave"
+        preserveAspectRatio="none"
+        viewBox="0 0 1440 64"
+      >
+        <path
+          fill="white"
+          d="M0 23C183 62 358 50 567 31S885 9 1084 34S1327 53 1440 24V65H0Z"
+        />
+      </svg>
+    </section>
+  );
+}
+function Collection({ open, category, filter }) {
+  const [all, setAll] = useState(false);
+  const list = useRef();
+  const selected = books.filter(
+    (b) => category === "Todas" || category === b.category,
+  );
+  function move(dir) {
+    const el = list.current,
+      max = el.scrollWidth - el.clientWidth;
+    const distance = el.children[1].offsetLeft - el.children[0].offsetLeft;
+    el.scrollTo({
+      left:
+        dir > 0 && el.scrollLeft >= max - 1
+          ? 0
+          : dir < 0 && el.scrollLeft < 1
+            ? max
+            : el.scrollLeft + dir * distance,
+      behavior: "smooth",
+    });
+  }
+  return (
+    <section className="wrap collection" id="colecoes">
+      <div className="sectionhead">
+        <h2>
+          {category === "Todas" ? "Nossas coleções" : category}
+          <Rays />
+        </h2>
+        <div className="controls">
+          <button
+            className="text"
+            onClick={() => {
+              if (category !== "Todas") {
+                filter("Todas");
+                setAll(true);
+              } else setAll(!all);
+            }}
+          >
+            {all && category === "Todas" ? "Ver menos" : "Ver todas"}
+            <ArrowRight size={17} />
+          </button>
+          {!all && category === "Todas" && (
+            <>
+              <button
+                className="round"
+                aria-label="Anterior"
+                onClick={() => move(-1)}
+              >
+                <ChevronLeft />
+              </button>
+              <button
+                className="round"
+                aria-label="Próxima"
+                onClick={() => move(1)}
+              >
+                <ChevronRight />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+      <div
+        key={category}
+        ref={list}
+        className={"shelf " + (all || category !== "Todas" ? "expanded" : "")}
+      >
+        {selected.map((b) => (
+          <button
+            key={b.id}
+            className="book"
+            onClick={() => open("child", b.id)}
+          >
+            <span className="cover">
+              <img loading={b.id > 3 ? "lazy" : "eager"} alt="" src={b.cover} />
+            </span>
+            <strong>{b.title}</strong>
+            <span>
+              {b.category} · {b.age}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
+function StudioCollection() {
+  const [catalog, setCatalog] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    platformAPI("collections", { signal: controller.signal })
+      .then(setCatalog)
+      .catch(() => {
+        if (!controller.signal.aborted) setFailed(true);
+      });
+    return () => controller.abort();
+  }, []);
+  return (
+    <section className="wrap originals" id="estudio">
+      <div className="studioIntro">
+        <h2>Estúdio com IA</h2>
+        <p>
+          Invente uma história ou adapte um livro da coleção. Revise o roteiro e
+          aprove a capa antes de ilustrar as páginas.
+        </p>
+        <a className="primary" href="#/create">
+          <Sparkles size={18} /> Criar do zero
+        </a>
+        <a href="#/home" className="text">
+          Meu estúdio <ArrowRight size={16} />
+        </a>
+      </div>
+      <div className="originalList">
+        {failed ? (
+          <p role="status">
+            Não conseguimos carregar a coleção.{" "}
+            <a href="#/collection">Tentar no estúdio</a>
+          </p>
+        ) : !catalog ? (
+          <p role="status">Carregando coleção…</p>
+        ) : !catalog.length ? (
+          <p>Novos livros em breve.</p>
+        ) : (
+          catalog.slice(0, 4).map((item) => (
+            <article key={item.id}>
+              {item.cover ? (
+                <img loading="lazy" src={item.cover} alt="" />
+              ) : (
+                <BookHeart size={48} />
+              )}
+              <div>
+                <h3>{item.title}</h3>
+                <a href={"#/create/" + item.id}>Personalizar</a>
+                <a href={item.pdf} target="_blank" rel="noopener">
+                  Ver PDF
+                </a>
+              </div>
+            </article>
+          ))
+        )}
+        {catalog?.length > 4 && (
+          <a href="#/collection">Ver coleção completa →</a>
+        )}
+      </div>
+    </section>
+  );
+}
+function App() {
+  const [view, setView] = useState(null),
+    [category, filter] = useState("Todas");
+  function open(screen, id = 0) {
+    setView({ screen, id });
+  }
+  return (
+    <div id="inicio">
+      <Header open={open} filter={filter} />
+      <main>
+        <Hero open={open} />
+        <Collection {...{ open, category, filter }} />
+        <StudioCollection />
+        <section className="how" id="como">
+          <div className="wrap">
+            <h2>
+              Como funciona
+              <Rays />
+            </h2>
+            <div className="steps">
+              {steps.map(([Icon, title, text], i) => (
+                <div key={title}>
+                  <div className="bubble">
+                    <Icon size={38} />
+                    <b>{i + 1}</b>
+                  </div>
+                  <h3>{title}</h3>
+                  <p>{text}</p>
+                </div>
+              ))}
+            </div>
+            <button className="primary big" onClick={() => open("choose")}>
+              <Sparkles />
+              Criar prévia grátis
+            </button>
+          </div>
+        </section>
+        <section className="faq wrap" id="duvidas">
+          <h2>Dúvidas frequentes</h2>
+          {faq.map(([q, a]) => (
+            <details key={q}>
+              <summary>
+                {q}
+                <Plus />
+              </summary>
+              <p>{a}</p>
+            </details>
+          ))}
+        </section>
+      </main>
+      <footer>
+        <div className="wrap">
+          <Logo />
+          <a href="#duvidas">Dúvidas</a>
+          <a href="#/admin">Administração</a>
+          <span>
+            Feito com <Heart size={16} fill="currentColor" /> para pequenos
+            leitores
+          </span>
+          <button className="my" onClick={() => open("library")}>
+            <BookOpen size={20} />
+            Meus livros
+          </button>
+        </div>
+      </footer>
+      {view && <Studio {...view} close={() => setView(null)} />}
+    </div>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);
