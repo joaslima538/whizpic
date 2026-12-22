@@ -26,7 +26,7 @@ import {
 } from "./Showcase";
 import { books } from "./books";
 import Studio from "./Studio";
-import Adventures, { cast } from "./Adventures";
+import Adventures from "./Adventures";
 import { platformAPI } from "../assets/piloto/studio.js";
 import "@fontsource-variable/nunito";
 import "@fontsource/fredoka-one/latin-400.css";
@@ -403,7 +403,6 @@ function App() {
   const [view, setView] = useState(null),
     [category, filter] = useState("Todas");
   const style = useShowcaseStyle();
-  const [child, choose] = useState(cast[0]);
   const input = useRef();
   const photoSequence = useRef(0);
   function pick() {
@@ -440,7 +439,7 @@ function App() {
           }}
         />
         <Hero open={open} pick={pick} style={style} />
-        <Adventures child={child} choose={choose} open={open} />
+        <Adventures checkout={checkout} />
         <StyleGallery {...style} open={open} pick={pick} />
         <Collection {...{ open, category, filter }} />
         <GiftDemo open={open} checkout={checkout} active={style.active} />
@@ -526,8 +525,6 @@ function App() {
       ) : (
         view && (
           <Studio
-            child={child}
-            choose={choose}
             sampleStyle={style.active}
             checkout={checkout}
             {...view}

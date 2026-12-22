@@ -1,4 +1,4 @@
-const CACHE = 'whizpic-studio-23';
+const CACHE = 'whizpic-studio-24';
 const files = [
   ...(self.clientFiles || []),
   './assets/piloto/styles.js','./assets/piloto/face-realista.webp','./assets/piloto/face-3d.webp',

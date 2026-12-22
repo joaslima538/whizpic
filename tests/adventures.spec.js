@@ -15,7 +15,7 @@ for (const width of [320, 1366]) {
       await page.setViewportSize({ width, height: width === 320 ? 620 : 850 });
       await page.goto("/#aventuras");
       const gallery = page.locator("#aventuras");
-      const reader = page.locator("dialog.adventureReader");
+      const reader = gallery.locator(".adventureReader");
       const shelf = gallery.locator(".storyChoice");
       await expect(gallery.locator("h2")).toBeInViewport();
       await expect(shelf).toHaveCount(4);
@@ -33,19 +33,23 @@ for (const width of [320, 1366]) {
           );
         }
         await shelf.nth(id).click();
+        await expect(page.locator("dialog[open]")).toHaveCount(0);
+        await expect(reader).toHaveAttribute("data-world", String(id));
+        await expect(reader.locator(".movingSheet")).toHaveCount(0);
         await expect(reader.locator("h2")).toHaveText(books[id].title);
         for (let part = 0; part < 3; part++) {
           if (part) await reader.getByLabel("Próxima página").click();
-          await expect(
-            reader.locator(".current .spread > img"),
-          ).toHaveAttribute("src", `/cast/${id}-${id}-${part}.webp`);
+          await expect(reader.locator(".pageArt:visible")).toHaveAttribute(
+            "src",
+            `/cast/${id}-${id}-${part}.webp`,
+          );
           await expect(reader.locator(".current")).toContainText(name);
         }
         const next = (id + 1) % names.length;
         await reader
           .getByRole("button", { name: names[next], exact: true })
           .click();
-        await expect(reader.locator(".current .spread > img")).toHaveAttribute(
+        await expect(reader.locator(".pageArt:visible")).toHaveAttribute(
           "src",
           `/cast/${next}-${id}-2.webp`,
         );
@@ -89,7 +93,7 @@ test("Os quatro retratos e as 48 imagens das aventuras carregam offline", async 
   await page.evaluate(async () => {
     const files = [];
     for (let child = 0; child < 4; child++) {
-      files.push("face-" + child);
+      files.push("face-" + child, "world-" + child);
       for (let book = 0; book < 4; book++)
         for (let part = 0; part < 3; part++)
           files.push([child, book, part].join("-"));
@@ -101,5 +105,77 @@ test("Os quatro retratos e as 48 imagens das aventuras carregam offline", async 
         await img.decode();
       }),
     );
+  });
+});
+
+test("A capa sai da estante, abre na lombada e retorna ao livro escolhido", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/#aventuras");
+  const choice = page.locator(".storyChoice").nth(2);
+  const reader = page.locator("#aventuras .adventureReader");
+  await choice.click();
+  await expect(reader.locator(".movingSheet .storyJacket img")).toHaveAttribute(
+    "src",
+    "/cast/0-2-0.webp",
+  );
+  await expect(reader).toHaveAttribute("data-phase", "read");
+  await expect(page.locator("dialog")).toHaveCount(0);
+  await page.keyboard.press("ArrowRight");
+  await expect(reader.locator(".paperBack .pageArt")).toHaveAttribute(
+    "src",
+    "/cast/0-2-1.webp",
+  );
+  await expect(reader).toHaveAttribute("data-phase", "read");
+  await expect(reader.locator(".leftPage img")).toHaveAttribute(
+    "src",
+    "/cast/0-2-1.webp",
+  );
+  await page.keyboard.press("ArrowLeft");
+  await expect(reader).toHaveAttribute("data-phase", "read");
+  await expect(reader.locator(".current")).toContainText("Para Lia");
+  await page.keyboard.press("Escape");
+  await expect(reader).toHaveCount(0);
+  await expect(choice).toBeFocused();
+});
+
+test.describe("Leitura tátil na estante", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 320, height: 610 },
+  });
+  test("Deslizar em ambas as direções mantém a história na página inicial", async ({
+    page,
+  }) => {
+    await page.goto("/#aventuras");
+    await page.locator(".storyChoice").last().tap();
+    const reader = page.locator(".adventureReader");
+    await expect(reader.locator(".shelfReturn")).toBeInViewport({ratio:1});
+    const client = await page.context().newCDPSession(page);
+    const box = await reader.locator(".binding").boundingBox();
+    for (const forward of [true, false]) {
+      for (const progress of [0.2, 0.4, 0.6, 0.8]) {
+        await client.send("Input.dispatchTouchEvent", {
+          type: progress === 0.2 ? "touchStart" : "touchMove",
+          touchPoints: [
+            {
+              x: box.x + (forward ? 1 - progress : progress) * box.width,
+              y: box.y + 70,
+            },
+          ],
+        });
+      }
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchEnd",
+        touchPoints: [],
+      });
+      await expect(reader.locator(".pagination")).toContainText(
+        forward ? "Parte 1" : "Dedicatória",
+      );
+    }
+    await reader.locator(".shelfReturn").tap();
+    await expect(page.locator(".storyChoice").last()).toBeInViewport();
   });
 });

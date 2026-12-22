@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { artStyles } from "../assets/piloto/styles";
 import { sampleMessage, defaultMessage, dragonTitle } from "./Gift";
-import { FacePicker, storyArt } from "./Adventures";
 import { books, personalize, paths, sampleBook } from "./books";
 
 const blank = { path: 0, name: "", age: "5", photo: "", message: "" };
@@ -47,54 +46,21 @@ async function portrait(file) {
   return canvas.toDataURL("image/jpeg", 0.87);
 }
 
-function illustrationFor(data, book, index) {
-  if (data.child) return storyArt(data.child, book, index);
-  if (data.sampleStyle)
-    return index === 0
-      ? "/art/hero-" + data.sampleStyle + ".webp"
-      : "/art/sample-" + data.sampleStyle + "-" + index + ".webp";
-  return index > 0
-    ? "/art/scene-" + (book.id * 2 + index - 1) + ".webp"
-    : book.cover;
-}
-
-function previewOrder(data, book) {
-  const { name, message, photo, age, sampleStyle } = data;
-  if (sampleStyle)
-    return {
-      name,
-      message,
-      style: artStyles.find((s) => s.id === sampleStyle).label,
-    };
-  return {
-    name,
-    message,
-    photo,
-    age,
-    title: book.title,
-    cover: illustrationFor(data, book, 0),
-    ending: data.child ? undefined : paths[book.id].choices[data.path],
-  };
-}
-
 function Spread({ data, index, book }) {
   const story =
     data.path === 1
       ? [...book.story.slice(0, 2), ...paths[data.id].ending]
       : book.story;
-  const scene = illustrationFor(data, book, index);
+  const scene = data.sampleStyle
+    ? index === 0
+      ? "/art/hero-" + data.sampleStyle + ".webp"
+      : "/art/sample-" + data.sampleStyle + "-" + index + ".webp"
+    : index > 0
+      ? "/art/scene-" + (book.id * 2 + index - 1) + ".webp"
+      : book.cover;
   return (
     <div className="spread">
-      <img
-        alt={
-          data.child
-            ? data.name + " em " + book.title
-            : index
-              ? "Ilustração da história"
-              : book.title
-        }
-        src={scene}
-      />
+      <img alt={index ? "Ilustração da história" : book.title} src={scene} />
       <div className="page">
         {index === 0 ? (
           <>
@@ -122,16 +88,13 @@ export default function Studio({
   id,
   close,
   checkout,
-  child,
-  choose,
   sampleStyle,
   sampleName = "Miguel",
 }) {
-  const adventure = screen === "adventure";
-  const example = screen === "sample" || adventure;
-  const [view, setView] = useState(example ? "read" : screen);
-  const [project, update] = useState(() =>
-    screen === "sample"
+  const [view, setView] = useState(screen === "sample" ? "read" : screen);
+  const example = screen === "sample";
+  const [data, update] = useState(() =>
+    example
       ? {
           ...blank,
           name: sampleName,
@@ -140,16 +103,6 @@ export default function Studio({
         }
       : { ...blank, id },
   );
-  const data = adventure
-    ? {
-        ...project,
-        child,
-        name: child.name,
-        age: "6",
-        photo: child.portrait,
-        message: defaultMessage,
-      }
-    : project;
   const [index, page] = useState(0);
   const [library, setLibrary] = useState([]);
   const [remove, confirm] = useState(null);
@@ -167,10 +120,9 @@ export default function Studio({
       page(Math.max(0, Math.min(2, index - Math.sign(dx))));
     touch.current = null;
   }
-  const book =
-    screen === "sample"
-      ? { ...sampleBook, title: dragonTitle(data.name) }
-      : books[data.id];
+  const book = example
+    ? { ...sampleBook, title: dragonTitle(data.name) }
+    : books[data.id];
   const step = steps.indexOf(view);
   const edit = (patch) => {
     update({ ...data, ...patch });
@@ -265,7 +217,7 @@ export default function Studio({
     <dialog
       ref={dialog}
       aria-labelledby="title"
-      className={"studio " + view + (adventure ? " adventureReader" : "")}
+      className={"studio " + view}
       onCancel={close}
       onClick={(e) => {
         if (e.target === dialog.current) close();
@@ -279,12 +231,7 @@ export default function Studio({
     >
       <div className="inside">
         <div className="modalbar">
-          {adventure ? (
-            <button type="button" className="plain" onClick={close}>
-              <ChevronLeft size={18} />
-              Livros
-            </button>
-          ) : step > 0 ? (
+          {step > 0 ? (
             <button
               disabled={pending}
               className="plain"
@@ -441,7 +388,6 @@ export default function Studio({
         )}
         {view === "read" && (
           <>
-            {adventure && <FacePicker child={child} choose={choose} />}
             <div
               className="spreads"
               onTouchStart={(e) => {
@@ -523,7 +469,25 @@ export default function Studio({
               )}
               <button
                 className="simulate"
-                onClick={() => checkout(previewOrder(data, book))}
+                onClick={() =>
+                  checkout({
+                    name: data.name,
+                    message: data.message,
+                    ...(example
+                      ? {
+                          style: artStyles.find(
+                            (s) => s.id === data.sampleStyle,
+                          ).label,
+                        }
+                      : {
+                          title: book.title,
+                          cover: book.cover,
+                          photo: data.photo,
+                          age: data.age,
+                          ending: paths[book.id].choices[data.path],
+                        }),
+                  })
+                }
               >
                 <Gift size={18} />
                 Simular pedido

@@ -1,4 +1,15 @@
 .adventures {
+  display: grid;
+  isolation: isolate;
+  overflow: clip;
+}
+.galleryPane,
+.adventureReader {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.galleryPane {
+  align-self: start;
   padding: clamp(44px, 5vw, 76px) 0;
   text-align: center;
   background:
@@ -9,7 +20,7 @@
 .adventures .wrap {
   width: min(89%, 1160px);
 }
-.adventures h2 {
+.galleryPane h2 {
   font-size: clamp(34px, 3.85vw, 54px);
   text-wrap: balance;
 }
@@ -17,7 +28,7 @@
   color: var(--purple);
   font-style: normal;
 }
-.adventures p {
+.galleryPane p {
   margin: 10px auto 26px;
   font-size: clamp(16px, 1.5vw, 20px);
   text-wrap: balance;
@@ -109,19 +120,29 @@
 .storyChoice {
   flex-direction: column;
   gap: 22px;
-  --ink: #251161;
-  --tilt: -2deg;
   border-radius: 10px;
 }
-.storyChoice:nth-child(2) {
+[data-world="0"] {
+  --cloth: #653cd5;
+  --glint: #ffc560;
+  --ink: #251161;
+  --tilt: -2deg;
+}
+[data-world="1"] {
+  --cloth: #00745a;
+  --glint: #c6f573;
   --ink: #043929;
   --tilt: 1.6deg;
 }
-.storyChoice:nth-child(3) {
+[data-world="2"] {
+  --cloth: #bd388a;
+  --glint: #ffbbdd;
   --ink: #58085b;
   --tilt: -1.5deg;
 }
-.storyChoice:nth-child(4) {
+[data-world="3"] {
+  --cloth: #007baf;
+  --glint: #63fded;
   --ink: #002e5f;
   --tilt: 2deg;
 }
@@ -196,9 +217,6 @@
   color: #5927c7;
   font-weight: 900;
 }
-.adventureReader .spread > img {
-  aspect-ratio: 1;
-}
 .adventureReader .facePicker {
   gap: 18px;
   margin: 0 auto 16px;
@@ -218,9 +236,6 @@
   bottom: -2px;
   border-width: 1px;
 }
-.adventureReader .modalbar .plain {
-  gap: 2px;
-}
 @media (hover: hover) {
   .facePicker button:hover .faceCircle {
     transform: translateY(-4px);
@@ -235,8 +250,7 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .storyJacket img,
-  .adventureReader .spread > img {
+  .storyChoice .storyJacket img {
     animation: storyReveal 0.42s ease-out;
   }
   .storyStar {
@@ -264,7 +278,7 @@
   .adventures .wrap {
     width: min(90%, 520px);
   }
-  .adventures p {
+  .galleryPane p {
     max-width: 340px;
   }
   .starTrail,
@@ -287,15 +301,6 @@
   .leafThrough {
     font-size: 14px;
   }
-  .adventureReader .modalbar {
-    grid-template-columns: auto 1fr 48px;
-  }
-  .adventureReader .spread > img {
-    width: min(80%, 27dvh, 260px);
-  }
-  .adventureReader .page {
-    padding: 12px;
-  }
 }
 @media (min-width: 966px) and (max-width: 1120px) {
   .bar.wrap {
@@ -304,5 +309,544 @@
   .actions {
     gap: 14px;
     font-size: 14px;
+  }
+}
+
+.adventures.isReading .storyChoice[aria-expanded="true"] .storyJacket {
+  visibility: hidden;
+}
+
+.adventureReader {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: white;
+  min-height: min(100svh, 980px);
+}
+.storyWorld {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at center, transparent 25%, #0003),
+    var(--landscape) center/100% 100% no-repeat,
+    var(--ink);
+  overflow: hidden;
+}
+.storyWorld i {
+  position: absolute;
+  width: var(--size);
+  aspect-ratio: 1;
+  background: #fff9d8;
+  border-radius: 50%;
+  box-shadow: 0 0 9px 3px var(--glint);
+  opacity: 0.68;
+}
+[data-world="3"] .storyWorld i {
+  background: radial-gradient(circle at 35% 25%, white, transparent 26%);
+  border: 1px solid #bdffffaa;
+  box-shadow: inset 0 -2px 4px #92ffff88;
+  width: calc(2 * var(--size));
+}
+[data-world="2"] .storyWorld i,
+[data-world="0"] .storyWorld i {
+  width: calc(1.6 * var(--size));
+  clip-path: polygon(
+    50% 0%,
+    62% 38%,
+    100% 50%,
+    62% 62%,
+    50% 100%,
+    38% 62%,
+    0% 50%,
+    38% 38%
+  );
+  background: var(--glint);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .storyWorld i {
+    animation: drifting 6s ease-in-out infinite;
+  }
+  @keyframes drifting {
+    0%,
+    100% {
+      opacity: 0;
+      transform: translateY(45px) scale(0.35);
+    }
+    50% {
+      opacity: 0.9;
+      transform: translate(8px, 0) scale(1);
+    }
+    99%,
+    100% {
+      transform: translate(-8px, -65px) scale(0.45);
+    }
+  }
+}
+.readingSpace {
+  width: min(94%, 1070px);
+  padding: 24px 0 26px;
+}
+.readerTools {
+  position: relative;
+  z-index: 1;
+  text-shadow: 0 2px 5px #130728dd;
+}
+.bookHeading h2 {
+  font-size: clamp(28px, 3vw, 44px);
+  margin-bottom: 16px;
+  outline: none;
+  text-shadow:
+    0 2px 1px var(--ink),
+    0 4px 12px var(--ink);
+}
+.shelfReturn {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 24px;
+  padding: 10px 16px;
+  background: var(--ink);
+  border: 1px solid #ffffff70;
+  min-height: 44px;
+}
+.adventureReader .facePicker {
+  margin-bottom: 22px;
+}
+.adventureReader .facePicker button {
+  color: white;
+  text-shadow:
+    0 1px 5px var(--ink),
+    0 1px 2px #000;
+}
+.adventureReader .facePicker [aria-pressed="true"] .faceCircle {
+  box-shadow:
+    0 0 0 4px #ffd357,
+    0 3px 12px #0008;
+}
+.adventureReader .chosenFace {
+  background: var(--ink);
+  border-color: #ffd357;
+}
+.adventureReader [aria-pressed="true"] span:last-child {
+  color: #ffe188;
+}
+.binding {
+  touch-action: pan-y pinch-zoom;
+  width: min(100%, max(675px, 68vw), 840px, max(646px, calc(175svh - 525px)));
+  position: relative;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  perspective: 1950px;
+  color: var(--ink);
+}
+.leftPage,
+.rightPage,
+.paperFront,
+.paperBack {
+  background: #fffaf0;
+  border-radius: 3px 16px 16px 3px;
+  box-shadow:
+    0 1px 0 #fffeef,
+    0 3px #dac79e,
+    0 5px #fffeef,
+    0 7px #beaa8a,
+    0 9px #fff8e7,
+    0 9px 0 5px var(--cloth),
+    0 10px 0 6px var(--ink),
+    0 23px 28px #08051d66,
+    0 0 0 6px var(--cloth);
+}
+.leftPage,
+.paperBack {
+  border-radius: 16px 3px 3px 16px;
+}
+.leftPage,
+.rightPage {
+  position: relative;
+}
+.leftPage,
+.paperBack {
+  overflow: hidden;
+}
+.adventureReader:is([data-phase="open"], [data-phase="close"]) .leftPage {
+  visibility: hidden;
+}
+.leftPage:after,
+.paperBack:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 85%,
+    #fff2 92%,
+    #311d194d 99%,
+    #180d08a6
+  );
+}
+.pageArt {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.rightPage {
+  display: grid;
+  grid-column: 2;
+}
+.rightPage > div,
+.rightPage:before {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.rightPage:before {
+  content: "";
+  aspect-ratio: 0.94;
+  width: 100%;
+}
+.resting {
+  visibility: hidden;
+}
+.printedPage {
+  position: relative;
+  display: grid;
+  height: 100%;
+  width: 100%;
+  align-content: center;
+  background:
+    linear-gradient(
+      90deg,
+      #3a210c55,
+      #60370819 4%,
+      #ffffffb5 9%,
+      transparent 18%
+    ),
+    linear-gradient(115deg, #fff5dc, #fffdf7 58%, #fff1d5);
+  border-radius: inherit;
+}
+.printedPage:after {
+  position: absolute;
+  content: "";
+  inset: 12px 12px 12px 18px;
+  border: 1px solid #d4a35177;
+  pointer-events: none;
+  border-radius: 2px 10px 10px 2px;
+}
+.printedPage .pageArt {
+  display: none;
+}
+.current,
+.resting {
+  border-radius: inherit;
+}
+.printCopy {
+  padding: 30px 9% 34px 11%;
+  display: grid;
+  justify-items: center;
+  gap: clamp(8px, 1.1vw, 15px);
+}
+.printCopy p {
+  font-size: clamp(15px, 1.3vw, 19px);
+  line-height: 1.43;
+  text-wrap: pretty;
+  color: #37253a;
+}
+.printCopy h3 {
+  font-size: clamp(25px, 2vw, 34px);
+}
+.bookPortrait {
+  width: clamp(64px, 6vw, 88px);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 3px white,
+    0 0 0 5px #e5b054,
+    0 6px 12px #2e0e291c;
+  margin: 6px;
+}
+.ornament,
+.pageNumber {
+  color: var(--cloth);
+}
+.ornament {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ornament:before,
+.ornament:after {
+  content: "";
+  width: 54px;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #dc9c35);
+}
+.ornament:after {
+  transform: scaleX(-1);
+}
+.pageNumber {
+  font: 400 15px var(--title);
+  letter-spacing: 1px;
+  white-space: pre;
+}
+.movingSheet {
+  position: absolute;
+  inset: 0 0 0 50%;
+  transform-style: preserve-3d;
+  transform-origin: left center;
+  pointer-events: none;
+}
+.paperFront,
+.paperBack,
+.sheetShade {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+}
+.sheetShade {
+  background: linear-gradient(90deg, #240d1e, #2d140e55 55%, #ebad5d);
+  border-radius: inherit;
+}
+.paperBack {
+  transform: rotateY(180deg);
+}
+.paperFront .storyJacket {
+  height: 100%;
+  transform: none;
+  box-shadow: none;
+  border-radius: inherit;
+}
+.paperFront:has(.storyJacket) {
+  background: var(--ink);
+  box-shadow: none;
+}
+[data-phase="turn"] :is(.paperFront, .paperBack) {
+  box-shadow: 0 4px 22px #25071942;
+}
+.bookBottom .pagination {
+  margin: 31px auto 14px;
+}
+.bookBottom .pagination span {
+  min-width: 148px;
+  font-size: 16px;
+  font-weight: 900;
+}
+.bookBottom .pagination button {
+  background: white;
+  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  color: var(--ink);
+  box-shadow: 0 4px var(--cloth);
+}
+.bookBottom .pagination button:disabled {
+  opacity: 0.45;
+}
+.adventureReader .primary,
+.adventureReader .simulate {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 46px;
+  text-shadow: none;
+}
+.adventureReader .primary {
+  color: #321e42;
+  background: #ffdb72;
+  box-shadow: 0 4px #de9226;
+}
+.adventureReader .simulate {
+  color: white;
+  background: var(--ink);
+  border-color: #ffffff88;
+}
+.bookBottom button:enabled:hover,
+.shelfReturn:hover {
+  transform: translateY(-3px);
+  filter: brightness(1.15);
+}
+@media (max-width: 760px) {
+  .storyWorld {
+    background:
+      linear-gradient(transparent 50%, var(--ink)) top/100% 55% no-repeat,
+      var(--landscape) top/auto 55% no-repeat,
+      linear-gradient(var(--ink) 52%, transparent),
+      var(--landscape) bottom/auto 55% no-repeat,
+      var(--ink);
+  }
+  .readingSpace {
+    width: 100%;
+    padding: 20px 0;
+  }
+  .bookHeading h2 {
+    font-size: clamp(21px, 5vw, 28px);
+    max-width: 65%;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+    text-wrap: balance;
+    margin: 0 3% 14px auto;
+  }
+  .shelfReturn {
+    left: 4%;
+    font-size: 14px;
+    gap: 4px;
+    padding: 7px 10px;
+  }
+  .binding {
+    width: min(88%, 420px);
+    display: block;
+    perspective: 1450px;
+  }
+  .movingSheet {
+    left: 0;
+  }
+  .leftPage,
+  .rightPage:before,
+  .bookPortrait,
+  .ornament {
+    display: none;
+  }
+  .paperBack {
+    background: linear-gradient(90deg, #e4c69e, #fff9da);
+  }
+  .paperBack img {
+    visibility: hidden;
+  }
+  .rightPage,
+  .paperFront {
+    border-radius: 4px 14px 14px 4px;
+  }
+  .printedPage {
+    align-content: start;
+    grid-template-rows: auto 1fr;
+    overflow: hidden;
+  }
+  .printedPage:after {
+    inset: 8px;
+  }
+  .printedPage .pageArt {
+    display: block;
+    position: static;
+    height: clamp(174px, 30svh, 300px);
+    object-position: 50% 31%;
+    mask-image: linear-gradient(#000 90%, transparent);
+  }
+  .printCopy {
+    padding: 8px 19px 16px;
+    gap: 8px;
+    align-content: center;
+  }
+  .printCopy p {
+    font-size: clamp(14px, 3.95vw, 16px);
+    line-height: 1.34;
+  }
+  .pageNumber {
+    font-size: 13px;
+  }
+  .adventureReader .readerActions {
+    gap: 7px;
+  }
+  .adventureReader .primary,
+  .adventureReader .simulate {
+    font-size: 14px;
+    gap: 5px;
+    padding: 0 9px;
+  }
+  .bookBottom .pagination {
+    margin: 26px auto 15px;
+    gap: 10px;
+  }
+  .bookBottom .pagination span {
+    min-width: 130px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .openingLight {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .openingLight i {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    background: radial-gradient(white 10%, #ffea92 35%, var(--glint));
+    clip-path: polygon(
+      49% 0,
+      60% 39%,
+      100% 50%,
+      60% 60%,
+      50% 100%,
+      40% 60%,
+      0 50%,
+      40% 38%
+    );
+    opacity: 0;
+    animation: bookSpark 0.61s cubic-bezier(0.17, 0.6, 0.44, 1) both;
+  }
+  @keyframes bookSpark {
+    from {
+      transform: rotate(var(--ray)) translateY(-25px) scale(0.2);
+    }
+    30% {
+      opacity: 1;
+    }
+    62% {
+      opacity: 1;
+      transform: rotate(var(--ray)) translateY(calc(-0.82 * var(--reach)))
+        scale(1.35);
+    }
+    to {
+      opacity: 0;
+      transform: rotate(var(--ray)) translateY(calc(-1 * var(--reach)))
+        scale(0.25);
+    }
+  }
+}
+@media (max-height: 740px) {
+  .readingSpace {
+    padding: 10px 0;
+  }
+  .bookHeading h2 {
+    margin-bottom: 6px;
+  }
+  .adventureReader .facePicker {
+    margin-bottom: 13px;
+  }
+  .bookBottom .pagination {
+    margin: 21px auto 8px;
+  }
+}
+@media (max-width: 760px) and (max-height: 740px) {
+  .printedPage .pageArt {
+    height: clamp(140px, 25svh, 180px);
+  }
+  .printCopy {
+    gap: 6px;
+    padding: 6px 16px 14px;
+  }
+  .printCopy p {
+    font-size: 14px;
+    line-height: 1.3;
+  }
+  .adventureReader .facePicker button {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .adventureReader .faceCircle {
+    width: 36px;
+  }
+  .adventureReader .primary,
+  .adventureReader .simulate {
+    min-height: 44px;
   }
 }
