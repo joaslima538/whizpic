@@ -1,0 +1,467 @@
+.checkout {
+  --ink: #5723b7;
+  --edge: #e6def7;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding-bottom: max(48px, env(safe-area-inset-bottom));
+  background:
+    radial-gradient(ellipse at 12% 36%, #fff3da8c, transparent 43%),
+    radial-gradient(ellipse at 86% 22%, #e9deff, transparent 46%), #faf8ff;
+  overflow-wrap: anywhere;
+}
+.orderBar {
+  background: white;
+  border-bottom: 1px solid var(--edge);
+}
+.orderBar > div {
+  width: min(1110px, 92%);
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: 84px;
+}
+.orderBar .plain {
+  justify-self: start;
+  font-size: 16px;
+}
+.orderBar .logo {
+  font-size: 41px;
+}
+.orderBar b,
+.orderLine,
+.copies,
+.orderNotice,
+.orderSteps,
+.orderOptions label,
+.summaryHeading,
+.chosenMethod,
+.methodStrip,
+.methodStrip span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.orderBar b {
+  justify-self: end;
+  border-radius: 100px;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--soft);
+  padding: 8px 15px;
+}
+.orderSteps {
+  padding: 0;
+  list-style: none;
+  justify-content: center;
+  margin: 30px auto;
+  gap: 0;
+}
+.orderSteps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 800;
+  color: #655b7b;
+}
+.orderSteps li + li:before {
+  content: "";
+  height: 2px;
+  width: clamp(28px, 6vw, 90px);
+  margin: 0 15px 0 25px;
+  background: #d7cbef;
+}
+.orderSteps .reached {
+  color: var(--ink);
+}
+.orderSteps .reached:before {
+  background: #9c76f8;
+}
+.orderSteps li span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: white;
+  border: 1px solid #d7cced;
+}
+.orderSteps svg {
+  width: 20px;
+}
+.orderSteps .reached span {
+  background: var(--purple);
+  color: white;
+  border-color: var(--purple);
+}
+.orderSteps [aria-current] span {
+  box-shadow: 0 0 0 5px #e5d9ff;
+}
+.orderBody {
+  width: min(1110px, 92%);
+  margin: auto;
+  display: grid;
+  grid-template-columns: 1.17fr 1fr;
+  gap: 26px;
+  align-items: start;
+}
+.orderPanel,
+.orderSummary {
+  min-width: 0;
+  padding: clamp(22px, 2.3vw, 34px);
+  border-radius: 26px;
+  background: white;
+  border: 1px solid var(--edge);
+  box-shadow:
+    0 10px 36px #421b790b,
+    0 3px 6px #421b7905;
+}
+.orderPanel h1 {
+  font-size: clamp(28px, 2.7vw, 36px);
+  letter-spacing: -0.8px;
+  margin: 0 0 22px;
+  outline: none;
+  line-height: 1.12;
+}
+.orderPanel input:not([type="radio"]),
+.orderPanel textarea {
+  height: auto;
+  margin: 6px 0 16px;
+  padding: 11px 14px;
+  line-height: 1.35;
+  font-size: 16px;
+}
+.orderPanel input[readonly] {
+  background: #f7f6fc;
+}
+.orderPanel small {
+  font-weight: 600;
+  color: #645a79;
+}
+.orderOptions {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.orderOptions legend {
+  font-weight: 800;
+  padding: 0;
+}
+.orderOptions label {
+  font-size: 16px;
+  cursor: pointer;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px 15px;
+  border: 1.5px solid #dcd4ee;
+  border-radius: 17px;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s;
+}
+.orderOptions label:hover {
+  border-color: #a189e5;
+}
+.orderOptions label:has(:checked) {
+  border-color: var(--purple);
+  box-shadow: inset 0 0 0 1px var(--purple);
+  background: #f8f5ff;
+  color: var(--ink);
+}
+.orderOptions input {
+  margin: 0;
+  accent-color: var(--purple);
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  padding: 0;
+}
+.orderOptions strong {
+  font-size: 14px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.orderOptions small,
+.chosenMethod b {
+  display: block;
+  margin-top: 2px;
+}
+.methodIcon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #ecedff;
+  color: #5641c8;
+}
+.express {
+  background: #fff0ca;
+  color: #a65903;
+}
+.pix {
+  color: #087a70;
+  background: #def8f2;
+}
+.credit {
+  color: #6d36da;
+  background: #ede4fc;
+}
+.boleto {
+  color: #215b9c;
+  background: #e1eeff;
+}
+.summaryHeading {
+  font: 400 22px var(--title);
+}
+.summaryHeading svg {
+  color: var(--purple);
+}
+.orderPreview {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  padding: 23px 18px 29px 26px;
+  margin: 18px 0;
+  background:
+    radial-gradient(circle at 20% 40%, #fff3c8, transparent 43%),
+    linear-gradient(125deg, #fce8fa, #eee8ff);
+  border-radius: 20px;
+}
+.orderArt {
+  position: relative;
+  width: 32%;
+  max-width: 136px;
+  flex-shrink: 0;
+}
+.orderArt svg {
+  position: absolute;
+  top: -9%;
+  right: -9%;
+  color: #ffbd17;
+  transform: rotate(17deg);
+  filter: drop-shadow(0 2px #fff);
+}
+.orderArt .jacket {
+  width: 100%;
+  box-shadow:
+    -2px 4px #e7d5bd,
+    -4px 7px #fff5e7,
+    -5px 9px #29144c,
+    -10px 17px 18px -5px #43255755;
+}
+.orderPreview h2 {
+  font-size: clamp(19px, 1.65vw, 24px);
+  letter-spacing: -0.35px;
+  display: block;
+}
+.orderPreview p {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.35;
+  font-weight: 700;
+  color: #594874;
+}
+.orderPreview strong {
+  display: block;
+  margin-top: 9px;
+  color: var(--ink);
+  font-weight: 900;
+}
+.orderLine {
+  justify-content: space-between;
+  margin: 10px 0;
+  min-height: 24px;
+  font-weight: 600;
+}
+.copies {
+  border: 1px solid #dcd4ee;
+  border-radius: 30px;
+  gap: 0;
+}
+.copies button {
+  width: 42px;
+  height: 38px;
+  color: var(--ink);
+}
+.copies output {
+  width: 22px;
+  text-align: center;
+  font-weight: 900;
+}
+.orderLine.orderTotal {
+  padding: 16px 0 2px;
+  margin: 15px 0;
+  border-top: 1px dashed #cbb6f4;
+  font-weight: 800;
+  font-size: 18px;
+}
+.orderTotal strong {
+  font: 400 26px var(--title);
+  color: var(--ink);
+}
+.orderSummary .primary {
+  width: 100%;
+  min-height: 52px;
+  font-size: 17px;
+}
+.orderNotice {
+  margin-top: 16px;
+  color: #615676;
+  font-size: 13px;
+  justify-content: center;
+  line-height: 1.35;
+}
+.orderNotice svg {
+  color: #227351;
+  flex-shrink: 0;
+}
+.methodStrip {
+  justify-content: center;
+  gap: 15px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.methodStrip span {
+  background: none;
+  font-size: 13px;
+  font-weight: 800;
+  gap: 5px;
+}
+.methodStrip svg {
+  height: 19px;
+  width: 19px;
+}
+.chosenMethod {
+  gap: 14px;
+  margin-top: 22px;
+}
+.celebrate + h1,
+.completion {
+  text-align: center;
+}
+.completion {
+  margin: 0 0 24px;
+  line-height: 1.5;
+}
+@media (max-width: 930px) {
+  .orderBody {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    width: 96%;
+  }
+  .orderPanel,
+  .orderSummary {
+    padding: 19px;
+  }
+  .orderOptions label {
+    padding: 10px;
+    gap: 8px;
+  }
+}
+@media (max-width: 760px) {
+  .orderBar > div {
+    min-height: 69px;
+    width: 93%;
+  }
+  .orderBar .logo {
+    font-size: clamp(26px, 7vw, 35px);
+  }
+  .orderBar b,
+  .orderBar .plain {
+    font-size: 13px;
+    gap: 4px;
+    padding: 5px 6px;
+  }
+  .orderBar .plain {
+    padding-left: 0;
+  }
+  .orderSteps {
+    margin: 22px auto;
+    width: 93%;
+    align-items: start;
+  }
+  .orderSteps li {
+    flex: 1;
+    position: relative;
+    flex-direction: column;
+    font-size: 13px;
+    gap: 8px;
+  }
+  .orderSteps li + li:before {
+    position: absolute;
+    width: calc(100% - 48px);
+    right: calc(50% + 24px);
+    margin: 0;
+    top: 16px;
+  }
+  .orderSteps li span {
+    width: 34px;
+  }
+  .orderBody {
+    width: min(94%, 550px);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+  }
+  .orderPanel,
+  .orderSummary {
+    border-radius: 21px;
+    padding: clamp(15px, 5vw, 24px);
+  }
+  .orderPanel h1 {
+    margin-bottom: 16px;
+  }
+  .orderOptions label {
+    font-size: 15px;
+  }
+  .orderPreview {
+    padding: 20px 13px 24px 18px;
+    gap: 18px;
+  }
+  .orderPreview strong,
+  .orderPreview p {
+    font-size: 13px;
+  }
+  .orderNotice {
+    text-align: center;
+  }
+  .methodStrip {
+    gap: 7px 12px;
+  }
+}
+@media (max-width: 385px) {
+  .orderBar b svg {
+    display: none;
+  }
+  .orderOptions .methodIcon {
+    width: 33px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .methodIcon svg {
+    width: 22px;
+  }
+  .orderOptions label {
+    font-size: 14px;
+    padding: 8px;
+    gap: 7px;
+  }
+  .orderOptions strong {
+    font-size: 12px;
+  }
+  .orderSteps li {
+    font-size: 12px;
+  }
+  .orderTotal strong {
+    font-size: 22px;
+  }
+  .orderSummary .primary {
+    font-size: 15px;
+    padding: 0 8px;
+  }
+}

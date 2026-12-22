@@ -1,3 +1,4 @@
+import { usePreviewDialog } from "./useCheckoutPage";
 import React, { useState, useEffect, useRef } from "react";
 import { set, del, values } from "idb-keyval";
 import {
@@ -16,7 +17,7 @@ import {
   Pencil,
   ShieldCheck,
 } from "lucide-react";
-import { artStyles } from "../assets/piloto/styles";
+import { defaultStyle } from "../assets/piloto/styles";
 import { sampleMessage, defaultMessage, dragonTitle } from "./Gift";
 import { books, personalize, paths, sampleBook, storyArt } from "./books";
 
@@ -86,7 +87,7 @@ export default function Studio({
   id,
   close,
   checkout,
-  sampleStyle,
+  suspended,
   sampleName = "Miguel",
 }) {
   const [view, setView] = useState(screen === "sample" ? "read" : screen);
@@ -97,7 +98,7 @@ export default function Studio({
           ...blank,
           name: sampleName,
           message: sampleMessage,
-          sampleStyle,
+          sampleStyle: defaultStyle.id,
         }
       : { ...blank, id },
   );
@@ -138,16 +139,7 @@ export default function Studio({
     mark(false);
     go("choose");
   }
-  useEffect(() => {
-    const el = dialog.current;
-    el.showModal();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      el.close();
-      document.body.style.overflow = overflow;
-    };
-  }, []);
+  usePreviewDialog(dialog, suspended);
   useEffect(() => {
     if (view === "read") dialog.current.scrollTop = 0;
   }, [index]);
@@ -474,9 +466,7 @@ export default function Studio({
                     message: data.message,
                     ...(example
                       ? {
-                          style: artStyles.find(
-                            (s) => s.id === data.sampleStyle,
-                          ).label,
+                          style: defaultStyle.label,
                         }
                       : {
                           title: book.title,

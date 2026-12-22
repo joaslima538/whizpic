@@ -7,7 +7,6 @@ input[hidden] {
 .photoDialog .modalbar b,
 .photoPrivacy,
 .photoTools,
-.photoStyles,
 .photoSamples,
 .photoSamples span,
 .photoStatus,
@@ -53,8 +52,7 @@ input[hidden] {
   font-size: 15px;
   font-weight: 900;
 }
-.photoSamples img,
-.photoStyles img {
+.photoSamples img {
   width: 40px;
   aspect-ratio: 1;
   border-radius: 50%;
@@ -141,23 +139,6 @@ input[hidden] {
 .photoWaiting strong {
   font-size: 19px;
 }
-.photoStyles {
-  margin: 15px auto 0;
-  gap: 8px;
-}
-.photoStyles button {
-  background: #f6f1ff;
-  border-radius: 30px;
-  flex: 1;
-  min-height: 51px;
-  font-size: 15px;
-  line-height: 1.1;
-  padding: 4px 8px;
-}
-.photoStyles [aria-pressed="true"] {
-  background: var(--purple);
-  color: white;
-}
 .photoDialog .turn {
   animation: spin 1.3s linear infinite;
 }
@@ -193,16 +174,6 @@ input[hidden] {
   .photoDialog .photoStatus,
   .permission {
     font-size: 13px;
-  }
-  .photoStyles {
-    gap: 5px;
-  }
-  .photoStyles button {
-    font-size: 13px;
-    flex-direction: column;
-    gap: 5px;
-    border-radius: 14px;
-    padding: 6px 3px;
   }
   .photoSamples {
     gap: 14px;

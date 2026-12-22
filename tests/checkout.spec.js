@@ -30,7 +30,7 @@ for (const width of [320, 390, 768, 1366]) {
         "Ana Luísa abria seu livro",
       );
       await reader.getByText("Simular pedido").click();
-      const checkout = page.locator("dialog.checkout");
+      const checkout = page.locator("main.checkout");
       await expect(checkout.getByLabel("Nome da criança")).toHaveValue(
         "Ana Luísa",
       );
@@ -58,7 +58,7 @@ for (const width of [320, 390, 768, 1366]) {
       await checkout.getByText("Ir para o checkout").click();
       await expect(checkout.getByLabel("Cartão de crédito")).toBeChecked();
       await checkout.getByText("Confirmar simulação").click();
-      await expect(checkout.locator("h2")).toHaveText("Simulação concluída!");
+      await expect(checkout.locator("h1")).toHaveText("Simulação concluída!");
       await expect(checkout.locator(".orderTotal strong")).toHaveText(
         "R$ 238,00",
       );
@@ -127,8 +127,8 @@ test("Link direto, validação, teclado e limites de texto no menor celular", as
   await expect(page.locator("#presente")).toBeInViewport();
   const trigger = page.getByText("Simular pedido", { exact: true });
   await trigger.press("Enter");
-  const d = page.locator("dialog.checkout");
-  await expect(d.locator("h2")).toBeFocused();
+  const d = page.locator("main.checkout");
+  await expect(d.locator("h1")).toBeFocused();
   const name = d.getByLabel("Nome da criança");
   await name.fill("  ");
   await d.getByText("Ir para o checkout").click();
@@ -176,7 +176,7 @@ test("Prévia e simulação continuam disponíveis offline após o primeiro carr
   await page.locator(".checkout .jacket img").evaluate((img) => img.decode());
   await page.getByText("Ir para o checkout").click();
   await page.getByText("Confirmar simulação").click();
-  await expect(page.locator(".checkout h2")).toHaveText("Simulação concluída!");
+  await expect(page.locator(".checkout h1")).toHaveText("Simulação concluída!");
 });
 
 test("O vídeo inicia com resposta parcial e permite avançar", async ({
@@ -238,7 +238,7 @@ test("Em erro 502, a página volta do cache e o catálogo informa indisponibilid
   );
   expect(failedDocument).toBe(true);
   await page.locator(".giftActions .plain").click();
-  await expect(page.locator(".checkout h2")).toHaveText("Prepare o presente");
+  await expect(page.locator(".checkout h1")).toHaveText("Prepare o presente");
 });
 
 test.describe("Celular com toque", () => {
@@ -268,10 +268,33 @@ test.describe("Celular com toque", () => {
     await page.locator(".read .simulate").tap();
     await page.getByText("Ir para o checkout").tap();
     await page.getByText("Confirmar simulação").tap();
-    await expect(page.locator(".checkout h2")).toHaveText(
+    await expect(page.locator(".checkout h1")).toHaveText(
       "Simulação concluída!",
     );
     await page.getByText("Voltar à prévia").tap();
     await expect(page.locator(".pagination")).toContainText("Parte 1");
   });
+});
+
+test("Checkout usa a página inteira, mantém a prévia e não grava dados no histórico", async ({
+  page,
+}) => {
+  await page.goto("/#presente");
+  const gift = page.locator("#presente");
+  await gift.getByLabel("Nome na capa").fill("Clarice");
+  await gift.getByText("Simular pedido").click();
+  await expect(page).toHaveURL(/#checkout$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("#inicio")).toBeHidden();
+  await expect(page.locator("main.checkout")).toBeVisible();
+  expect(await page.evaluate(() => history.state)).toBeNull();
+  await page.getByText("Ir para o checkout").click();
+  await expect(page.locator(".orderOptions .methodIcon svg")).toHaveCount(3);
+  await expect(page.getByLabel(/Pix/)).toBeChecked();
+  await page.getByLabel(/Boleto bancário/).check();
+  await page.getByText("Confirmar simulação").click();
+  await expect(page.locator(".chosenMethod")).toContainText("Boleto bancário");
+  await page.goBack();
+  await expect(page).toHaveURL(/#presente$/);
+  await expect(gift.getByLabel("Nome na capa")).toHaveValue("Clarice");
 });

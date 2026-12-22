@@ -34,50 +34,6 @@ test("O painel controla os livros do Estúdio na nova página", async ({
   await expect(page.locator("#pilot-slot #editor")).not.toBeEmpty();
   expect(errors).toEqual([]);
 });
-test("O estilo selecionado acompanha as páginas e o novo projeto", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText(
-    "Realismo",
-  );
-  await expect(page.locator(".artPicker button")).toHaveText([
-    "Realismo",
-    "3D",
-  ]);
-  for (const [label, id] of [
-    ["Realismo", "realista"],
-    ["3D", "3d"],
-  ]) {
-    await page.getByRole("button", { name: label, exact: true }).click();
-    await expect(page.locator(".scene .selected")).toHaveAttribute(
-      "src",
-      "/art/hero-" + id + ".webp",
-    );
-    await page.getByText("Ver exemplo").click();
-    await expect(page.getByRole("dialog")).toContainText("Miguel e o dragão");
-    for (const n of [1, 2]) {
-      await page.keyboard.press("ArrowRight");
-      const scene = page.locator(".current .spread img");
-      await expect(scene).toHaveAttribute(
-        "src",
-        "/art/sample-" + id + "-" + n + ".webp",
-      );
-      await scene.evaluate((img) => img.decode());
-    }
-    await page.keyboard.press("Escape");
-  }
-  await page
-    .getByRole("link", { name: "Criar meu livro", exact: true })
-    .click();
-  const active = page.locator(".style-picker [aria-pressed=true]");
-  await expect(page.locator("[data-choice-field=style]")).toHaveCount(2);
-  await expect(active).toContainText("3D");
-  await page.locator("[data-choice-field=style][data-value=realista]").click();
-  await expect(active).toContainText("Realismo");
-  await expect(page.locator("#summary")).toContainText("Realismo");
-});
-
 test("Comparador acessível e logo inteira no rodapé", async ({ page }) => {
   await page.goto("/");
   const slider = page.getByRole("slider");
@@ -98,7 +54,7 @@ test("Comparador acessível e logo inteira no rodapé", async ({ page }) => {
   }
 });
 
-for (const retired of ["cartoon", "digital"])
+for (const retired of ["cartoon", "digital", "3d"])
   test("A abertura usa Realismo após retirar " + retired, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript(
@@ -106,12 +62,10 @@ for (const retired of ["cartoon", "digital"])
       retired,
     );
     await page.goto("/");
-    await expect(page.locator(".artPicker button")).toHaveText([
-      "Realismo",
-      "3D",
-    ]);
-    await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText(
-      "Realismo",
+    await expect(page.locator(".artPicker")).toHaveCount(0);
+    await expect(page.locator(".scene img")).toHaveAttribute(
+      "src",
+      "/art/hero-realista.webp",
     );
     await page.getByText("Ver exemplo").click();
     await expect(page.locator(".current .spread img")).toHaveAttribute(
@@ -120,166 +74,67 @@ for (const retired of ["cartoon", "digital"])
     );
   });
 
-test("A galeria de cinema apresenta as quatro cenas e abre o Estúdio em 3D", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#cinema");
-  const gallery = page.locator("#cinema");
-  await expect(gallery).toBeInViewport();
-  const scenes = gallery.getByRole("button");
-  await expect(scenes).toHaveCount(4);
-  for (const button of await scenes.all()) {
-    await button.click();
-    await expect(button).toHaveAttribute("aria-pressed", "true");
-    const mainImage = gallery.locator(".cinemaFrame img");
-    await expect(mainImage).toHaveAttribute(
-      "src",
-      await button.locator("img").getAttribute("src"),
-    );
-    await mainImage.evaluate((img) => img.decode());
-    await expect(gallery.locator(".cinemaFrame span")).toHaveText(
-      await button.getAttribute("aria-label"),
-    );
-  }
-  await gallery.getByRole("link", { name: "Criar meu livro em 3D" }).click();
-  await expect(page.locator(".style-picker [aria-pressed=true]")).toContainText(
-    "3D",
-  );
-});
-
-test("O estilo do comparador acompanha a abertura e a leitura", async ({
-  page,
-}) => {
-  await page.goto("/#realismo");
-  const portrait = page.locator(".compare img").first();
-  await expect(portrait).toHaveAttribute("src", "/art/portrait-1.webp");
-  const slider = page.getByRole("slider");
-  await slider.press("End");
-  await page.getByRole("button", { name: "Comparar com 3D" }).click();
-  await expect(portrait).toHaveAttribute("src", "/art/portrait-3d.webp");
-  await portrait.evaluate((img) => img.decode());
-  await expect(slider).toHaveValue("37");
-  const compare = page.locator(".compare");
-  await compare.getByRole("button", { name: "Ver de perto" }).click();
-  await expect(slider).toHaveValue("0");
-  await expect(portrait).toHaveCSS("transform", "matrix(2, 0, 0, 2, 0, 0)");
-  await slider.press("End");
-  await expect(slider).toHaveValue("100");
-  await compare.getByRole("button", { name: "Ver tudo" }).click();
-  await expect(slider).toHaveValue("37");
-  await expect(portrait).toHaveCSS("transform", "none");
-  await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText("3D");
-  await page.getByText("Ver exemplo").click();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.locator(".current .spread img")).toHaveAttribute(
-    "src",
-    "/art/sample-3d-1.webp",
-  );
-  await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Realismo", exact: true }).click();
-  await expect(portrait).toHaveAttribute("src", "/art/portrait-1.webp");
-});
-
-test("A apresentação alterna os dois estilos e respeita a pausa", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await page.goto("/");
-  const current = page.locator(".artPicker [aria-pressed=true]");
-  await expect(current).toHaveText("Realismo");
-  await expect(current).toHaveText("3D", { timeout: 7000 });
-  await page.getByRole("button", { name: "Pausar apresentação" }).click();
-  await expect(
-    page.getByRole("button", { name: "Reproduzir apresentação" }),
-  ).toBeVisible();
-  await page.reload();
-  await expect(current).toHaveText("3D");
-  await expect(page.locator(".world")).toHaveAttribute("data-playing", "false");
-});
-
-for (const width of [320, 1440])
+for (const width of [320, 1440]) {
   test(
-    "Comparação de cenas e leitura até o checkout em " + width + "px",
+    "Realismo na vitrine, no comparador e no leitor em " + width,
     async ({ page }) => {
-      await page.setViewportSize({ width, height: 850 });
-      await page.goto("/#estilos");
-      const gallery = page.locator("#estilos");
-      await expect(gallery).toBeInViewport();
-      await expect(gallery.locator(".edition")).toHaveCount(2);
-      await expect(page.locator("#inicio")).not.toContainText(
-        /guache|Ilustração digital|três estilos/i,
+      const art = [];
+      page.on("request", (r) => {
+        if (/-3d[.-]/.test(r.url())) art.push(r.url());
+      });
+      await page.setViewportSize({ width, height: 830 });
+      await page.goto("/#rosto-3d");
+      const frame = page.locator("#realismo .compare");
+      await expect(frame).toBeInViewport();
+      await frame.getByRole("button", { name: "Ver de perto" }).click();
+      await expect(frame).toHaveAttribute("data-zoomed", "true");
+      await expect(frame.locator("img").first()).toHaveAttribute(
+        "src",
+        "/art/portrait-1.webp",
       );
-      await expect(page.locator(".world")).toHaveAttribute(
-        "data-playing",
-        "false",
+      await expect(page.locator("body")).not.toContainText(
+        /3D|dois estilos|duas prévias|guache|cartoon/i,
       );
-      for (const [scene, prefix] of [
-        ["No espaço", "portrait-"],
-        ["Nas nuvens", "hero-"],
-        ["À luz das estrelas", "sample-"],
-      ]) {
-        await gallery.getByRole("button", { name: scene }).click();
-        for (const [label, id] of [
-          ["Realismo", "realista"],
-          ["3D", "3d"],
-        ]) {
-          const button = gallery.getByRole("button", {
-            name: "Escolher " + label,
-          });
-          const picture = button.locator("img");
-          await expect(picture).toHaveAttribute(
-            "src",
-            "/art/" +
-              prefix +
-              (prefix === "portrait-" && id === "realista" ? "1" : id) +
-              (prefix === "sample-" ? "-1" : "") +
-              ".webp",
-          );
-          await picture.evaluate((el) => el.decode());
-          await button.click();
-          await expect(button).toHaveAttribute("aria-pressed", "true");
-          await expect(gallery.locator(".plain")).toContainText(
-            "Folhear em " + label,
-          );
-        }
+      const gallery = page.locator("#cinema");
+      for (const [index, file] of [
+        "hero-realista",
+        "sample-realista-1",
+        "sample-realista-2",
+      ].entries()) {
+        await gallery.locator(".filmstrip button").nth(index).click();
+        await expect(gallery.locator(".cinemaFrame img")).toHaveAttribute(
+          "src",
+          "/art/" + file + ".webp",
+        );
       }
-      await gallery.getByRole("button", { name: "Folhear em 3D" }).click();
+      await gallery.getByText("Ler com Pingo").click();
+      await page.keyboard.press("ArrowRight");
       await expect(page.locator(".current .spread img")).toHaveAttribute(
         "src",
-        "/art/hero-3d.webp",
+        "/art/sample-realista-1.webp",
       );
-      await page.locator(".readerActions .simulate").click();
-      await expect(page.locator(".orderPreview")).toContainText("3D");
+      await page
+        .getByText("Simular pedido", { exact: true })
+        .filter({ visible: true })
+        .last()
+        .click();
+      await expect(page.locator(".orderPreview")).toContainText("Realismo");
+      expect(art).toEqual([]);
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - innerWidth,
+        ),
+      ).toBe(0);
     },
   );
-
-test("O link do rosto em 3D abre a comparação ampliada no celular", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/#rosto-3d");
-  const frame = page.locator("#rosto-3d");
-  await expect(frame).toBeInViewport({ ratio: 0.95 });
-  await expect(frame).toHaveAttribute("data-zoomed", "true");
-  await expect(frame.getByRole("slider")).toHaveValue("0");
-  await expect(frame.locator("img").first()).toHaveAttribute(
-    "src",
-    "/art/portrait-3d.webp",
-  );
-  await page.getByRole("button", { name: "Comparar com Realismo" }).click();
-  await expect(frame.locator("img").first()).toHaveAttribute(
-    "src",
-    "/art/portrait-1.webp",
-  );
-  await expect(frame).toHaveAttribute("data-zoomed", "true");
-});
-
-test("Rascunho do estilo retirado conserva o título e oferece apenas os dois estilos", async ({
+}
+test("Rascunho do estilo retirado conserva o título e oferece apenas Realismo", async ({
   page,
 }) => {
   await page.goto("/#/create");
-  await page.locator('[data-choice-field=style][data-value="3d"]').click();
+  await page
+    .locator('[data-choice-field=style][data-value="realista"]')
+    .click();
   await page.getByText("Título e linguagem", { exact: true }).click();
   await page.locator('[data-brief="title"]').fill("O voo de Luna");
   await expect
@@ -298,7 +153,7 @@ test("Rascunho do estilo retirado conserva o título e oferece apenas os dois es
           req.onsuccess = () => {
             const draft = req.result;
             if (draft?.brief.title !== "O voo de Luna") return;
-            draft.brief.style = "digital";
+            draft.brief.style = "3d";
             store.put(draft, "current");
             changed = true;
           };
@@ -318,8 +173,8 @@ test("Rascunho do estilo retirado conserva o título e oferece apenas os dois es
   await expect(page.locator('[data-brief="title"]')).toHaveValue(
     "O voo de Luna",
   );
-  await expect(page.locator("[data-choice-field=style]")).toHaveCount(2);
+  await expect(page.locator("[data-choice-field=style]")).toHaveCount(1);
   await expect(page.locator(".style-picker [aria-pressed=true]")).toContainText(
-    "3D",
+    "Realismo",
   );
 });

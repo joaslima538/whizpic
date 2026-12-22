@@ -278,10 +278,10 @@ test('publicação de coleções exige sessão administrativa e personalização
   }
 });
 
-test('a prévia oferece os dois estilos e aceita repetir um por vez',()=>{
+test('a prévia gera apenas Realismo',()=>{
   const input={consent:true,photo:image};
-  assert.deepEqual(validatePreview(input).styles,['realista','3d']);
-  assert.deepEqual(validatePreview({...input,styles:['3d']}).styles,['3d']);
+  assert.deepEqual(validatePreview(input).styles,['realista']);
+  assert.throws(()=>validatePreview({...input,styles:['3d']}),/estilo válido/);
   assert.throws(()=>validatePreview({...input,styles:['digital']}),/estilo válido/);
   assert.throws(()=>validateBrief({...brief,style:'digital'}),/opções do livro/);
   assert.throws(()=>validatePreview({...input,styles:['cartoon']}),/estilo válido/);
@@ -316,7 +316,7 @@ test('prévias exigem autorização, respeitam cotas e ficam isoladas por sessã
     return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));
   }};
   const adminCode='local-test-preview';
-  const server=createPilotServer({studioSessions:true,engine,hourlyLimit:3,dataDirectory:directory,adminCode});
+  const server=createPilotServer({studioSessions:true,engine,hourlyLimit:1,dataDirectory:directory,adminCode});
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     const base='http://127.0.0.1:'+server.address().port+'/api/pilot/';
@@ -335,13 +335,13 @@ test('prévias exigem autorização, respeitam cotas e ficam isoladas por sessã
     assert.equal((await fetch(path,{headers:other})).status,404);
     assert.equal((await fetch(path,{headers:other,method:'DELETE'})).status,404);
     const progress=await (await fetch(path,{headers:owner})).json();
-    assert.equal(progress.state,'running');
+    assert.ok(['running','done'].includes(progress.state));
     assert.equal(progress.preview.realista.image,image);
     assert.deepEqual((await (await fetch(path+'?seen=realista',{headers:owner})).json()).preview,{});
     assert.equal((await fetch(path,{headers:owner,method:'DELETE'})).status,200);
     assert.equal((await fetch(path,{headers:owner})).status,404);
     assert.equal((await send()).status,429);
-    assert.deepEqual(calls.slice(0,2),['realista','3d']);
+    assert.deepEqual(calls,['realista']);
     // The dashboard waits for queued preview logs before the temp directory is removed.
     const auth=await fetch(new URL('../admin/session',base),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:adminCode})});
     const cookie=auth.headers.get('set-cookie').split(';')[0];

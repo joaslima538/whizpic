@@ -32,7 +32,9 @@ clientFiles.push(
   "./star.svg",
   // Old collection artwork stays available by URL, but no longer ships in the offline shelf.
   ...(await readdir("public/art"))
-    .filter((file) => !/^(cover|scene)-[0-9]+\.webp$/.test(file))
+    .filter(
+      (file) => !/^(cover|scene)-[0-9]+\.webp$|-(3d|cartoon)\b/.test(file),
+    )
     .map((file) => "./art/" + file),
   ...(await readdir("public/cast")).map((file) => "./cast/" + file),
 );

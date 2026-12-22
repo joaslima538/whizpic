@@ -1,4 +1,4 @@
-import {artStyles,preferredStyle} from './styles.js';
+import {artStyles,defaultStyle} from './styles.js';
 import {filePicker} from './upload.js';
 import {mountReader} from '../../reader.js';
 import {composeCover} from './cover.js';
@@ -23,7 +23,7 @@ const labels = [
   ['Livro','<path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zm0 0v14"/>']
 ];
 const sections = [
-  ['Que mundo vamos criar?','Comece pelo universo. Você ajusta a idade e o estilo aqui mesmo.'],
+  ['Que mundo vamos criar?','Escolha o universo e a idade de leitura.'],
   ['Quem vive a história?','Defina até duas personagens. Cada uma tem suas próprias referências e um papel na aventura.'],
   ['Como começa a aventura?','Escreva sua ideia ou escolha um começo para adaptar.'],
   ['O livro ganha forma','O estúdio cria a capa, usa essa referência no miolo e confere cada cena.'],
@@ -37,7 +37,7 @@ const fields = [
 ];
 const newPerson = () => ({name:'',description:'',wardrobe:'',trait:'',photos:[]});
 const emptyDraft = () => ({
-  step:collection?1:0,brief:{title:collection?.title||'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:admin?'realista':preferredStyle(),count:4,
+  step:collection?1:0,brief:{title:collection?.title||'',theme:'Aventura',audience:'6–10',tone:'Infantil',style:defaultStyle.id,count:4,
     premise:collection?`Personalizar a aventura da Coleção WhizPic: ${collection.title}. Preserve o enredo e o desfecho do livro original.`:'',object:'',habit:'',message:'',consent:false,characters:[newPerson()]},
   plan:null,images:{},approved:{},stale:{},reviews:{},pending:null,sourceDirty:false,editorNotes:[],auto:false,assembly:false,assemblyPage:-1,replacePlan:false,reviewStory:true,storyApproved:false
 });
@@ -888,9 +888,11 @@ root.addEventListener('click',async event=>{
 });
 
 try { draft=await load()||draft; } catch { notice('O navegador não conseguiu recuperar o rascunho.',true); }
-// Retain the painted finish for books with art already in progress.
-if (draft.brief.style==='digital') {
-  draft.brief.style=Object.keys(draft.images).length || draft.pending || draft.auto ? 'ilustrado' : '3d';
+// Keep the original finish when continuing existing artwork.
+if (!Object.keys(draft.images).length && !draft.pending && !draft.auto) {
+  draft.brief.style=defaultStyle.id;
+} else if (draft.brief.style==='digital') {
+  draft.brief.style='ilustrado';
 }
 draft.reviews ||= {};
 if (draft.step>maxStep()) draft.step=maxStep();

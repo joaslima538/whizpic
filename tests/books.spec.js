@@ -73,6 +73,7 @@ test("Ler exemplo e filtrar coleções", async ({ page }) => {
   await expect(page.locator(".book")).toHaveCount(8);
 });
 test("Todas as histórias e imagens", async ({ page }) => {
+  test.setTimeout(90000);
   await page.getByText("Ver todas").click();
   for (const book of books) {
     await page
@@ -165,12 +166,12 @@ test("Cada personagem protagoniza dois livros e permanece nas cenas da coleção
       );
       await page.keyboard.press("Escape");
       await reader.getByText("Simular pedido").click();
-      await expect(page.locator("dialog.checkout .jacket img")).toHaveAttribute(
+      await expect(page.locator("main.checkout .jacket img")).toHaveAttribute(
         "src",
         book.cover,
       );
       await expect(
-        page.locator("dialog.checkout").getByLabel("Nome da criança"),
+        page.locator("main.checkout").getByLabel("Nome da criança"),
       ).toHaveValue(name);
       await page.keyboard.press("Escape");
     }

@@ -56,7 +56,7 @@ for (const width of [320, 1366]) {
         await expect(reader.locator(".current")).toContainText(names[next]);
         if (id === 3) {
           await reader.getByText("Simular pedido").click();
-          const checkout = page.locator("dialog.checkout");
+          const checkout = page.locator("main.checkout");
           await expect(checkout.getByLabel("Nome da criança")).toHaveValue(
             names[next],
           );

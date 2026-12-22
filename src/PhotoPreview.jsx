@@ -11,11 +11,12 @@ import {
   X,
 } from "lucide-react";
 import ZoomButton from "./ZoomButton";
-import { artStyles } from "../assets/piloto/styles";
+import { usePreviewDialog } from "./useCheckoutPage";
+import { defaultStyle } from "../assets/piloto/styles";
 import { platformAPI } from "../assets/piloto/studio";
 import "./photo.css";
 
-const ids = artStyles.map((style) => style.id);
+const { id: style, label } = defaultStyle;
 
 function frame(bitmap, crop) {
   if (!crop) return [0, 0, bitmap.width, bitmap.height];
@@ -222,12 +223,10 @@ async function generate(photo, styles, consent, signal, onResult) {
   }
 }
 
-function Results({ results, photo, busy, retry, checkout, style, select }) {
+function Results({ results, photo, busy, retry, checkout }) {
   const [original, compare] = useState(false);
   const [zoomed, setZoomed] = useState(false);
   const current = results[style];
-  const label = artStyles.find((s) => s.id === style).label;
-  const ready = ids.filter((id) => results[id]?.image).length;
   return (
     <>
       <div className="photoResult" data-zoomed={zoomed}>
@@ -267,32 +266,12 @@ function Results({ results, photo, busy, retry, checkout, style, select }) {
           {original ? "Ver prévia" : "Ver foto"}
         </button>
       </div>
-      <div className="photoStyles" role="group" aria-label="Suas prévias">
-        {artStyles.map(({ id, label }) => (
-          <button
-            key={id}
-            aria-pressed={style === id}
-            onClick={() => {
-              select(id);
-              compare(false);
-            }}
-          >
-            {results[id]?.image ? (
-              <img alt="" src={results[id].image} />
-            ) : results[id]?.error ? (
-              <RefreshCw size={18} />
-            ) : (
-              <LoaderCircle className="turn" size={18} />
-            )}
-            {label}
-          </button>
-        ))}
-      </div>
       <p className="photoStatus" role="status">
-        {ready} de {ids.length} prévias prontas.{" "}
         {busy
           ? "Mantenha a página aberta."
-          : "Baixe suas favoritas antes de fechar."}
+          : current?.image
+            ? "Prévia pronta! Baixe a imagem antes de fechar."
+            : "Você pode tentar novamente."}
       </p>
       {current?.image && !original && (
         <div className="portraitActions">
@@ -328,8 +307,7 @@ export default function PhotoPreview({
   close,
   pick,
   checkout,
-  style,
-  select,
+  suspended,
 }) {
   const dialog = useRef();
   const request = useRef();
@@ -340,11 +318,8 @@ export default function PhotoPreview({
   const [busy, setBusy] = useState(false);
   const [error, report] = useState("");
 
+  usePreviewDialog(dialog, suspended);
   useEffect(() => {
-    const el = dialog.current;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    el.showModal();
     let active = true;
     preparePhoto(file).then(
       (image) => {
@@ -357,8 +332,6 @@ export default function PhotoPreview({
     return () => {
       active = false;
       request.current?.abort();
-      el.close();
-      document.body.style.overflow = overflow;
     };
   }, [file]);
   async function start(styles) {
@@ -409,7 +382,7 @@ export default function PhotoPreview({
           </b>
           <button
             className="round"
-            aria-label="Fechar e apagar prévias"
+            aria-label="Fechar e apagar prévia"
             onClick={close}
           >
             <X size={20} />
@@ -419,8 +392,8 @@ export default function PhotoPreview({
           {cropping
             ? "Ajuste o enquadramento"
             : results
-              ? "Uma foto, dois estilos"
-              : "Vamos criar as prévias?"}
+              ? "Sua prévia em Realismo"
+              : "Vamos criar a prévia?"}
         </h2>
         {cropping ? (
           <CropPhoto
@@ -435,8 +408,6 @@ export default function PhotoPreview({
           />
         ) : results ? (
           <Results
-            style={style}
-            select={select}
             checkout={checkout}
             photo={photo}
             results={results}
@@ -462,15 +433,13 @@ export default function PhotoPreview({
                   </div>
                 </div>
                 <div className="photoSamples">
-                  {artStyles.map(({ id, label }) => (
-                    <span key={id}>
-                      <img src={"/assets/piloto/face-" + id + ".webp"} alt="" />
-                      {label}
-                    </span>
-                  ))}
+                  <span>
+                    <img src="/assets/piloto/face-realista.webp" alt="" />
+                    {label}
+                  </span>
                 </div>
                 <p className="photoStatus">
-                  Exemplos de estilo. A semelhança pode variar.
+                  Exemplo de ilustração. A semelhança pode variar.
                 </p>
                 <label className="permission">
                   <input
@@ -480,8 +449,8 @@ export default function PhotoPreview({
                   />
                   <span>
                     Sou responsável pela criança ou tenho autorização do
-                    responsável. Autorizo o envio da foto à OpenAI para criar as
-                    duas prévias.
+                    responsável. Autorizo o envio da foto à OpenAI para criar a
+                    prévia.
                   </span>
                 </label>
               </>
@@ -492,11 +461,11 @@ export default function PhotoPreview({
             {photo && (
               <button
                 disabled={!consent}
-                onClick={() => start(ids)}
+                onClick={() => start([style])}
                 className="primary"
               >
                 <Sparkles size={19} />
-                Gerar {ids.length} prévias
+                Gerar prévia em Realismo
               </button>
             )}
           </>

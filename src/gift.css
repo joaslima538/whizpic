@@ -254,202 +254,6 @@
 .simulate:hover {
   background: var(--soft);
 }
-.checkout {
-  width: min(920px, 95%);
-  max-width: 100%;
-  max-height: 94dvh;
-  overflow: auto;
-  overscroll-behavior: contain;
-  padding: 0;
-  border: none;
-  border-radius: 26px;
-  color: var(--dark);
-  box-shadow: 0 22px 70px #180f4140;
-  overflow-wrap: anywhere;
-}
-.checkout::backdrop {
-  background: #160c41ac;
-  backdrop-filter: blur(5px);
-}
-.orderBar,
-.orderBar b,
-.orderLine,
-.copies,
-.orderNotice,
-.orderSteps,
-.orderOptions label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.orderBar,
-.orderLine {
-  justify-content: space-between;
-}
-.orderBar {
-  padding: 10px 24px;
-  position: sticky;
-  top: 0;
-  background: white;
-  z-index: 1;
-  border-bottom: 1px solid #eee8fc;
-}
-.orderBar b {
-  border-radius: 100px;
-  font-size: 14px;
-  color: #5926c6;
-  background: var(--soft);
-  padding: 6px 14px;
-}
-.orderBar .round {
-  height: 36px;
-  width: 36px;
-}
-.orderBody {
-  display: grid;
-  grid-template-columns: 43% 57%;
-}
-.orderPreview {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  gap: 50px;
-  padding: 42px 24px;
-  background:
-    radial-gradient(circle at 40% 32%, #fff6d9, transparent 49%),
-    linear-gradient(#f8efff, #e9deff);
-}
-.orderPreview h3 {
-  font-size: 23px;
-}
-.orderPreview p {
-  margin-top: 6px;
-  font-size: 15px;
-}
-.orderPreview strong {
-  display: block;
-  margin-top: 10px;
-  color: #5926c6;
-}
-.orderPanel {
-  padding: 25px 7%;
-  align-self: center;
-  min-width: 0;
-}
-.orderPanel h2 {
-  display: block;
-  font-size: clamp(26px, 3vw, 33px);
-  margin-bottom: 18px;
-  outline: none;
-}
-.orderSteps {
-  color: #645c79;
-  font-size: 14px;
-  margin-bottom: 9px;
-}
-.orderSteps b:first-child,
-.orderSteps [aria-current] {
-  color: #5926c6;
-}
-.orderSteps span {
-  width: 30px;
-  height: 2px;
-  background: #c8b4f4;
-}
-.orderPanel input:not([type="radio"]),
-.orderPanel textarea {
-  height: auto;
-  margin: 4px 0 12px;
-  padding: 9px 12px;
-  line-height: 1.3;
-}
-.orderPanel input[readonly] {
-  background: #faf9ff;
-}
-.orderPanel small {
-  font-weight: 600;
-}
-.orderLine {
-  margin: 10px 0;
-  min-height: 25px;
-}
-.copies {
-  gap: 0;
-  border: 1px solid #dcd4ee;
-  border-radius: 30px;
-}
-.copies button {
-  width: 42px;
-  height: 38px;
-  color: #5926c6;
-}
-.copies output {
-  width: 22px;
-  text-align: center;
-  font-weight: 900;
-}
-.orderOptions {
-  margin: 14px 0 0;
-  padding: 0;
-  border: none;
-  min-width: 0;
-}
-.orderOptions legend {
-  font-weight: 800;
-  margin-bottom: 6px;
-  padding: 0;
-}
-.orderOptions label {
-  font-size: 15px;
-  font-weight: 700;
-  cursor: pointer;
-  padding: 10px;
-  border: 1px solid #dcd4ee;
-  border-radius: 12px;
-  margin-bottom: 6px;
-}
-.orderOptions label:has(:checked) {
-  border-color: #8452ec;
-  background: #f8f4ff;
-  color: #5023ae;
-}
-.orderOptions input {
-  margin: 0;
-  accent-color: var(--purple);
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-.orderOptions strong {
-  margin-left: auto;
-  white-space: nowrap;
-}
-.orderLine.orderTotal {
-  padding: 12px 0 2px;
-  border-top: 1px dashed #cbb6f4;
-  font-weight: 800;
-}
-.orderTotal strong {
-  font: 400 23px var(--title);
-  color: #5926c6;
-}
-.orderPanel .primary {
-  width: 100%;
-  min-height: 50px;
-  font-size: 17px;
-}
-.orderNotice {
-  margin-top: 10px;
-  font-size: 13px;
-  justify-content: center;
-  line-height: 1.25;
-}
-.orderNotice svg {
-  flex-shrink: 0;
-  color: #267155;
-}
 .letter {
   padding: 18px;
   margin-bottom: 16px;
@@ -511,9 +315,7 @@
     transform-origin: left;
     animation: turnPage 0.42s ease-out;
   }
-  .checkout[open] {
-    animation: showCheckout 0.3s ease-out;
-  }
+
   .celebrate svg:not(:first-child) {
     animation: confetti 1.35s ease-out both;
   }
@@ -533,12 +335,7 @@
       opacity: 0.15;
     }
   }
-  @keyframes showCheckout {
-    from {
-      opacity: 0;
-      transform: translateY(15px);
-    }
-  }
+
   @keyframes confetti {
     from {
       transform: rotate(var(--spin)) translateY(-18px);
@@ -572,9 +369,6 @@
   }
   .bedtime p {
     font-size: 16px;
-  }
-  .orderPanel {
-    padding: 22px;
   }
 }
 @media (max-width: 760px) {
@@ -625,57 +419,6 @@
     margin-top: 10px;
     font-size: 14px;
   }
-  .orderBody {
-    display: block;
-  }
-  .orderPreview {
-    flex-direction: row;
-    justify-content: start;
-    text-align: left;
-    padding: 22px;
-    gap: 24px;
-  }
-  .orderPreview .jacket {
-    width: 26%;
-    flex-shrink: 0;
-    box-shadow:
-      -2px 3px #dfcfb3,
-      -3px 6px #28144b,
-      -6px 10px 12px #43196a40;
-  }
-  .orderPreview h3 {
-    font-size: 18px;
-  }
-  .orderPreview p,
-  .orderPreview strong {
-    font-size: 14px;
-    margin-top: 3px;
-  }
-  .checkout {
-    width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
-  }
-  .orderNotice {
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-  .orderBar {
-    padding: 9px 16px;
-  }
-  .orderPanel {
-    padding: 20px max(16px, 5%);
-  }
-  .orderPanel h2 {
-    margin-bottom: 14px;
-  }
-  .orderOptions label {
-    font-size: 14px;
-    padding: 10px 7px;
-  }
-  .orderTotal strong {
-    font-size: 20px;
-  }
 }
 .watchDemo {
   display: flex;
@@ -689,9 +432,6 @@
 }
 .watchDemo:hover {
   text-decoration: underline;
-}
-.checkout .primary:not(:disabled):hover {
-  transform: none;
 }
 @media screen and (prefers-reduced-motion: no-preference) {
   h1 span path {

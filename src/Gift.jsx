@@ -1,4 +1,4 @@
-import { artStyles } from "../assets/piloto/styles";
+import { defaultStyle } from "../assets/piloto/styles";
 import React, { useState } from "react";
 import { ArrowRight, BookOpen, Gift, Sparkles, Star } from "lucide-react";
 
@@ -26,7 +26,7 @@ export function Jacket({ name, cover, title }) {
   );
 }
 
-export function GiftDemo({ open, checkout, active }) {
+export function GiftDemo({ open, checkout }) {
   const [input, type] = useState("");
   const name = input.trim() || "Miguel";
   return (
@@ -94,7 +94,7 @@ export function GiftDemo({ open, checkout, active }) {
               checkout({
                 name,
                 message: sampleMessage,
-                style: artStyles.find((s) => s.id === active).label,
+                style: defaultStyle.label,
               })
             }
           >

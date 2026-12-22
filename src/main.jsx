@@ -10,20 +10,14 @@ import {
   Play,
   Menu,
   X,
-  Star,
   Plus,
   Heart,
   Camera,
   BookHeart,
 } from "lucide-react";
+import Logo from "./Logo";
 import PhotoPreview from "./PhotoPreview";
-import {
-  StyleScene,
-  PortraitDemo,
-  Cinema,
-  StyleGallery,
-  useShowcaseStyle,
-} from "./Showcase";
+import { StyleScene, PortraitDemo, Cinema } from "./Showcase";
 import { books } from "./books";
 import Studio from "./Studio";
 import Adventures, { BookButton, useStoryShelf } from "./Adventures";
@@ -34,7 +28,8 @@ import "./style.css";
 import { GiftDemo, Bedtime } from "./Gift";
 import Checkout from "./Checkout";
 import "./gift.css";
-import "./styles-gallery.css";
+import "./checkout.css";
+import { useCheckoutPage } from "./useCheckoutPage";
 import "./adventures.css";
 
 const categories = ["Todas", ...new Set(books.map((b) => b.category))];
@@ -45,7 +40,7 @@ const steps = [
   ],
   [
     "Apresente o protagonista",
-    "Conte como é a criança ou envie uma foto autorizada. Escolha entre Realismo e 3D.",
+    "Envie uma foto autorizada para ver uma prévia em Realismo, com rosto natural e cenário ilustrado.",
   ],
   [
     "Abra seu livro",
@@ -55,7 +50,7 @@ const steps = [
 const faq = [
   [
     "Como meu filho aparece nas ilustrações?",
-    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria dois retratos da mesma aventura. No Realismo, o rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. No 3D, a criança vira personagem de animação, com proporções faciais naturais e iluminação de cinema. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
+    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria uma prévia em Realismo. O rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
   ],
   [
     "Posso criar sem enviar uma foto?",
@@ -75,24 +70,13 @@ const faq = [
   ],
   [
     "Onde ficam as fotos e os livros?",
-    "Na prévia com IA, a foto é enviada à OpenAI após sua autorização. A Whizpic não grava a foto nem os retratos em disco. Baixe os resultados antes de fechar. Nas prévias rápidas das coleções, tudo acontece no seu navegador. A foto fica na memória durante a criação e só é salva neste navegador se você guardar o livro. Para apagar, vá em Meus livros. Limpar os dados do site também apaga os livros. No Estúdio com IA, os dados da história e as fotos autorizadas são enviados para processamento pela OpenAI.",
+    "Na prévia com IA, a foto é enviada à OpenAI após sua autorização. A Whizpic não grava a foto nem o retrato em disco. Baixe a prévia antes de fechar. Nas prévias rápidas das coleções, tudo acontece no seu navegador. A foto fica na memória durante a criação e só é salva neste navegador se você guardar o livro. Para apagar, vá em Meus livros. Limpar os dados do site também apaga os livros. No Estúdio com IA, os dados da história e as fotos autorizadas são enviados para processamento pela OpenAI.",
   ],
   [
     "Posso baixar uma cópia?",
     "Sim! No leitor, use Imprimir / PDF. Na janela de impressão, escolha salvar como PDF, se disponível no seu dispositivo.",
   ],
 ];
-function Logo() {
-  return (
-    <a className="logo" href="#inicio" aria-label="Whizpic, início">
-      wh
-      <span>
-        i<Star size={16} strokeWidth={3.6} fill="currentColor" />
-      </span>
-      zpic
-    </a>
-  );
-}
 function Header({ open, filter }) {
   const [menu, setMenu] = useState(false),
     [drop, setDrop] = useState(false);
@@ -126,7 +110,7 @@ function Header({ open, filter }) {
         <Logo />
         <nav className={menu ? "active" : ""}>
           <a href="#aventuras">Testar rostos</a>
-          <a href="#estilos">Estilos</a>
+          <a href="#realismo">Realismo</a>
           <div className="drop">
             <button aria-expanded={drop} onClick={() => setDrop(!drop)}>
               Coleções <ChevronDown size={16} />
@@ -181,7 +165,7 @@ function Rays() {
     </svg>
   );
 }
-function Hero({ open, pick, style }) {
+function Hero({ open, pick }) {
   return (
     <section className="hero">
       <div className="wrap herowrap">
@@ -202,13 +186,10 @@ function Hero({ open, pick, style }) {
             <Rays />
           </h1>
           <p>
-            Envie uma foto e veja seu filho voar com o dragão Pingo em dois
-            estilos, Realismo e 3D.
+            Envie uma foto e veja o rosto do seu filho em uma aventura ilustrada
+            com o dragão Pingo.
           </p>
-          <div
-            className="heroactions"
-            onClickCapture={() => style.select(style.displayed)}
-          >
+          <div className="heroactions">
             <button className="primary big" onClick={pick}>
               <Camera size={23} />
               Enviar foto
@@ -221,16 +202,12 @@ function Hero({ open, pick, style }) {
               Ver exemplo
             </button>
           </div>
-          <a
-            className="giftLink"
-            href="#presente"
-            onClick={() => style.select(style.displayed)}
-          >
+          <a className="giftLink" href="#presente">
             <BookHeart size={18} /> Testar com um nome, sem foto{" "}
             <ChevronRight size={16} />
           </a>
         </div>
-        <StyleScene {...style} />
+        <StyleScene />
       </div>
       <svg
         aria-hidden="true"
@@ -426,24 +403,20 @@ function StudioCollection() {
 function App() {
   const [view, setView] = useState(null),
     [category, filter] = useState("Todas");
-  const style = useShowcaseStyle();
+
   const input = useRef();
   const photoSequence = useRef(0);
   function pick() {
     input.current.click();
   }
-  const [order, checkout] = useState(null);
+  const { order, checkout, closeCheckout } = useCheckoutPage();
   useEffect(() => {
-    const section = window.location.hash.slice(1);
+    const hash = window.location.hash.slice(1);
+    const section = ["estilos", "rosto-3d"].includes(hash) ? "realismo" : hash;
     if (
-      [
-        "presente",
-        "cinema",
-        "realismo",
-        "estilos",
-        "aventuras",
-        "colecoes",
-      ].includes(section)
+      ["presente", "cinema", "realismo", "aventuras", "colecoes"].includes(
+        section,
+      )
     )
       document.getElementById(section).scrollIntoView({ behavior: "instant" });
   }, []);
@@ -451,118 +424,123 @@ function App() {
     setView({ screen, id, sampleName });
   }
   return (
-    <div id="inicio">
-      <Header open={open} filter={filter} />
-      <main>
-        <input
-          hidden
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          aria-label="Foto para as duas prévias"
-          ref={input}
-          onChange={(e) => {
-            const file = e.target.files[0];
-            e.target.value = "";
-            if (file)
-              setView({ screen: "photo", file, key: ++photoSequence.current });
-          }}
-        />
-        <Hero open={open} pick={pick} style={style} />
-        <Adventures checkout={checkout} />
-        <StyleGallery {...style} open={open} pick={pick} />
-        <Collection {...{ open, category, filter, checkout }} />
-        <GiftDemo open={open} checkout={checkout} active={style.active} />
-        <PortraitDemo pick={pick} {...style} />
-        <Cinema select={style.select} />
-        <section className="how" id="como">
-          <div className="wrap">
-            <h2>
-              Como funciona
-              <Rays />
-            </h2>
-            <div className="steps">
-              {steps.map(([title, text], i) => (
-                <div key={title}>
-                  <div className="bubble">
-                    <img
-                      loading="lazy"
-                      src={"/art/step-" + i + ".webp"}
-                      alt=""
-                    />
-                    <b>{i + 1}</b>
+    <>
+      <div id="inicio" hidden={!!order}>
+        <Header open={open} filter={filter} />
+        <main>
+          <input
+            hidden
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-label="Foto para a prévia em Realismo"
+            ref={input}
+            onChange={(e) => {
+              const file = e.target.files[0];
+              e.target.value = "";
+              if (file)
+                setView({
+                  screen: "photo",
+                  file,
+                  key: ++photoSequence.current,
+                });
+            }}
+          />
+          <Hero open={open} pick={pick} />
+          <Adventures checkout={checkout} />
+          <PortraitDemo pick={pick} />
+          <Collection {...{ open, category, filter, checkout }} />
+          <GiftDemo open={open} checkout={checkout} />
+
+          <Cinema open={open} />
+          <section className="how" id="como">
+            <div className="wrap">
+              <h2>
+                Como funciona
+                <Rays />
+              </h2>
+              <div className="steps">
+                {steps.map(([title, text], i) => (
+                  <div key={title}>
+                    <div className="bubble">
+                      <img
+                        loading="lazy"
+                        src={"/art/step-" + i + ".webp"}
+                        alt=""
+                      />
+                      <b>{i + 1}</b>
+                    </div>
+                    <h3>{title}</h3>
+                    <p>{text}</p>
                   </div>
-                  <h3>{title}</h3>
-                  <p>{text}</p>
-                </div>
-              ))}
+                ))}
+              </div>
+              <a className="primary big" href="#/create">
+                <Sparkles />
+                Começar minha história
+              </a>
+              <a
+                className="watchDemo"
+                href="/simulacao.mp4?v=realismo"
+                target="_blank"
+                rel="noopener"
+              >
+                <Play size={16} fill="currentColor" /> Assistir à apresentação
+                da Whizpic
+              </a>
             </div>
-            <a className="primary big" href="#/create">
-              <Sparkles />
-              Começar minha história
-            </a>
-            <a
-              className="watchDemo"
-              href="/simulacao.mp4"
-              target="_blank"
-              rel="noopener"
-            >
-              <Play size={16} fill="currentColor" /> Assistir à simulação do
-              pedido
-            </a>
+          </section>
+          <StudioCollection />
+          <section className="faq wrap" id="duvidas">
+            <h2>Dúvidas frequentes</h2>
+            {faq.map(([q, a]) => (
+              <details key={q}>
+                <summary>
+                  {q}
+                  <Plus />
+                </summary>
+                <p>{a}</p>
+              </details>
+            ))}
+          </section>
+          <Bedtime />
+        </main>
+        <footer>
+          <div className="wrap">
+            <Logo />
+            <a href="#duvidas">Dúvidas</a>
+            <a href="#/admin">Administração</a>
+            <span className="credit">
+              Feito com <Heart size={16} fill="currentColor" /> para pequenos
+              leitores
+            </span>
+            <button className="my" onClick={() => open("library")}>
+              <BookOpen size={20} />
+              Meus livros
+            </button>
           </div>
-        </section>
-        <StudioCollection />
-        <section className="faq wrap" id="duvidas">
-          <h2>Dúvidas frequentes</h2>
-          {faq.map(([q, a]) => (
-            <details key={q}>
-              <summary>
-                {q}
-                <Plus />
-              </summary>
-              <p>{a}</p>
-            </details>
-          ))}
-        </section>
-        <Bedtime />
-      </main>
-      <footer>
-        <div className="wrap">
-          <Logo />
-          <a href="#duvidas">Dúvidas</a>
-          <a href="#/admin">Administração</a>
-          <span className="credit">
-            Feito com <Heart size={16} fill="currentColor" /> para pequenos
-            leitores
-          </span>
-          <button className="my" onClick={() => open("library")}>
-            <BookOpen size={20} />
-            Meus livros
-          </button>
-        </div>
-      </footer>
-      {view?.screen === "photo" ? (
-        <PhotoPreview
-          checkout={checkout}
-          style={style.active}
-          select={style.select}
-          file={view.file}
-          key={view.key}
-          pick={pick}
-          close={() => setView(null)}
-        />
-      ) : (
-        view && (
-          <Studio
-            sampleStyle={style.active}
+        </footer>
+        {view?.screen === "photo" ? (
+          <PhotoPreview
             checkout={checkout}
-            {...view}
+            suspended={!!order}
+            file={view.file}
+            key={view.key}
+            pick={pick}
             close={() => setView(null)}
           />
-        )
-      )}
-      {order && <Checkout order={order} close={() => checkout(null)} />}
-    </div>
+        ) : (
+          view && (
+            <Studio
+              suspended={!!order}
+              checkout={checkout}
+              {...view}
+              close={() => setView(null)}
+            />
+          )
+        )}
+      </div>
+      {order && <Checkout order={order} close={closeCheckout} />}
+    </>
   );
 }
 createRoot(document.getElementById("root")).render(<App />);
