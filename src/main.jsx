@@ -26,6 +26,7 @@ import {
 } from "./Showcase";
 import { books } from "./books";
 import Studio from "./Studio";
+import Adventures, { cast } from "./Adventures";
 import { platformAPI } from "../assets/piloto/studio.js";
 import "@fontsource-variable/nunito";
 import "@fontsource/fredoka-one/latin-400.css";
@@ -34,6 +35,7 @@ import { GiftDemo, Bedtime } from "./Gift";
 import Checkout from "./Checkout";
 import "./gift.css";
 import "./styles-gallery.css";
+import "./adventures.css";
 
 const categories = ["Todas", ...new Set(books.map((b) => b.category))];
 const steps = [
@@ -123,6 +125,7 @@ function Header({ open, filter }) {
       <div className="wrap bar">
         <Logo />
         <nav className={menu ? "active" : ""}>
+          <a href="#aventuras">Testar rostos</a>
           <a href="#estilos">Estilos</a>
           <div className="drop">
             <button aria-expanded={drop} onClick={() => setDrop(!drop)}>
@@ -400,6 +403,7 @@ function App() {
   const [view, setView] = useState(null),
     [category, filter] = useState("Todas");
   const style = useShowcaseStyle();
+  const [child, choose] = useState(cast[0]);
   const input = useRef();
   const photoSequence = useRef(0);
   function pick() {
@@ -408,7 +412,11 @@ function App() {
   const [order, checkout] = useState(null);
   useEffect(() => {
     const section = window.location.hash.slice(1);
-    if (["presente", "cinema", "realismo", "estilos"].includes(section))
+    if (
+      ["presente", "cinema", "realismo", "estilos", "aventuras"].includes(
+        section,
+      )
+    )
       document.getElementById(section).scrollIntoView({ behavior: "instant" });
   }, []);
   function open(screen, id = 0, sampleName) {
@@ -432,6 +440,7 @@ function App() {
           }}
         />
         <Hero open={open} pick={pick} style={style} />
+        <Adventures child={child} choose={choose} open={open} />
         <StyleGallery {...style} open={open} pick={pick} />
         <Collection {...{ open, category, filter }} />
         <GiftDemo open={open} checkout={checkout} active={style.active} />
@@ -517,6 +526,8 @@ function App() {
       ) : (
         view && (
           <Studio
+            child={child}
+            choose={choose}
             sampleStyle={style.active}
             checkout={checkout}
             {...view}

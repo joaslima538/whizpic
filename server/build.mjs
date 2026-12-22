@@ -31,6 +31,7 @@ const clientFiles = output
 clientFiles.push(
   "./star.svg",
   ...(await readdir("public/art")).map((file) => "./art/" + file),
+  ...(await readdir("public/cast")).map((file) => "./cast/" + file),
 );
 const worker = await readFile("sw.js", "utf8");
 await writeFile(
