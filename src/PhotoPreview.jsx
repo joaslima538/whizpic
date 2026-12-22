@@ -221,8 +221,8 @@ async function generate(photo, styles, consent, signal, onResult) {
   }
 }
 
-function Results({ results, photo, busy, retry, checkout }) {
-  const [style, select] = useState("realista");
+function Results({ results, photo, busy, retry, checkout, preferred }) {
+  const [style, select] = useState(preferred);
   const [original, compare] = useState(false);
   const current = results[style];
   const label = artStyles.find((s) => s.id === style).label;
@@ -319,7 +319,13 @@ function Results({ results, photo, busy, retry, checkout }) {
   );
 }
 
-export default function PhotoPreview({ file, close, pick, checkout }) {
+export default function PhotoPreview({
+  file,
+  close,
+  pick,
+  checkout,
+  preferred,
+}) {
   const dialog = useRef();
   const request = useRef();
   const [photo, setPhoto] = useState("");
@@ -424,6 +430,7 @@ export default function PhotoPreview({ file, close, pick, checkout }) {
           />
         ) : results ? (
           <Results
+            preferred={preferred}
             checkout={checkout}
             photo={photo}
             results={results}

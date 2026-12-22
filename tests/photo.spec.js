@@ -37,6 +37,7 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
       url,
       prompt: body.get("prompt"),
       source: body.get("image[]"),
+      references: body.getAll("image[]"),
       quality: body.get("quality"),
       fidelity: body.get("input_fidelity"),
     });
@@ -55,6 +56,7 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: testInfo.outputPath("inicio.png") });
+    await page.getByRole("button", { name: "3D", exact: true }).click();
     await choose(page, "Enviar foto", "public/art/portrait-0.webp");
     const button = page.getByRole("button", { name: "Gerar 3 prévias" });
     await expect(button).toBeDisabled();
@@ -88,6 +90,13 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
     expect(edits[0].quality).toBe("high");
     expect(edits[0].prompt).toContain("distância entre os olhos");
     expect(edits[1].prompt).toContain("animação 3D estilizada");
+    expect(edits[1].prompt).toContain("Segunda imagem: guia exclusivo");
+    expect(edits.map((edit) => edit.references.length)).toEqual([1, 2, 1]);
+    const reference = Buffer.from(await edits[1].references[1].arrayBuffer());
+    expect(reference.equals(await readFile("server/style-3d.jpg"))).toBe(true);
+    await expect(page.locator(".photoStyles [aria-pressed=true]")).toHaveText(
+      "3D",
+    );
     expect(edits[2].prompt).toContain("desenho cartoon 2D");
     await page.screenshot({ path: testInfo.outputPath("resultado.png") });
     const dialog = page.getByRole("dialog");

@@ -17,7 +17,7 @@ import {
   BookHeart,
 } from "lucide-react";
 import PhotoPreview from "./PhotoPreview";
-import { StyleScene, PortraitDemo } from "./Showcase";
+import { StyleScene, PortraitDemo, Cinema, useShowcaseStyle } from "./Showcase";
 import { books } from "./books";
 import Studio from "./Studio";
 import { platformAPI } from "../assets/piloto/studio.js";
@@ -46,7 +46,7 @@ const steps = [
 const faq = [
   [
     "Como meu filho aparece nas ilustrações?",
-    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria três retratos da mesma aventura. No Realista, o rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
+    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria três retratos da mesma aventura. No Realista, o rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. No 3D, o rosto, a roupa e o cenário ganham o acabamento de um filme de animação. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
   ],
   [
     "Posso criar sem enviar uma foto?",
@@ -171,7 +171,7 @@ function Rays() {
     </svg>
   );
 }
-function Hero({ open, pick }) {
+function Hero({ open, pick, style }) {
   return (
     <section className="hero">
       <div className="wrap herowrap">
@@ -213,7 +213,7 @@ function Hero({ open, pick }) {
             <ChevronRight size={16} />
           </a>
         </div>
-        <StyleScene />
+        <StyleScene {...style} />
       </div>
       <svg
         aria-hidden="true"
@@ -385,6 +385,7 @@ function StudioCollection() {
 function App() {
   const [view, setView] = useState(null),
     [category, filter] = useState("Todas");
+  const style = useShowcaseStyle();
   const input = useRef();
   const photoSequence = useRef(0);
   function pick() {
@@ -392,10 +393,9 @@ function App() {
   }
   const [order, checkout] = useState(null);
   useEffect(() => {
-    if (window.location.hash === "#presente")
-      document
-        .getElementById("presente")
-        .scrollIntoView({ behavior: "instant" });
+    const section = window.location.hash.slice(1);
+    if (["presente", "cinema", "realismo"].includes(section))
+      document.getElementById(section).scrollIntoView({ behavior: "instant" });
   }, []);
   function open(screen, id = 0, sampleName) {
     setView({ screen, id, sampleName });
@@ -417,10 +417,11 @@ function App() {
               setView({ screen: "photo", file, key: ++photoSequence.current });
           }}
         />
-        <Hero open={open} pick={pick} />
+        <Hero open={open} pick={pick} style={style} />
         <Collection {...{ open, category, filter }} />
         <GiftDemo open={open} checkout={checkout} />
-        <PortraitDemo pick={pick} />
+        <PortraitDemo pick={pick} {...style} />
+        <Cinema select={style.select} />
         <section className="how" id="como">
           <div className="wrap">
             <h2>
@@ -491,6 +492,7 @@ function App() {
       {view?.screen === "photo" ? (
         <PhotoPreview
           checkout={checkout}
+          preferred={style.active}
           file={view.file}
           key={view.key}
           pick={pick}
@@ -498,7 +500,12 @@ function App() {
         />
       ) : (
         view && (
-          <Studio checkout={checkout} {...view} close={() => setView(null)} />
+          <Studio
+            sampleStyle={style.active}
+            checkout={checkout}
+            {...view}
+            close={() => setView(null)}
+          />
         )
       )}
       {order && <Checkout order={order} close={() => checkout(null)} />}

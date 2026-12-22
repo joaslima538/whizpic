@@ -7,7 +7,7 @@ export const artStyles = [
   {
     id: "3d",
     label: "3D",
-    description: "Volume, luz suave e olhos expressivos",
+    description: "Ilustração digital com luz e volume de cinema",
   },
   {
     id: "cartoon",

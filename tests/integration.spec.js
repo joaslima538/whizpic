@@ -118,3 +118,55 @@ test("A abertura usa Realista quando a aba tinha Cartoon selecionado", async ({
     "/art/hero-realista.webp",
   );
 });
+
+test("A galeria de cinema apresenta as quatro cenas e abre o Estúdio em 3D", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#cinema");
+  const gallery = page.locator("#cinema");
+  await expect(gallery).toBeInViewport();
+  const scenes = gallery.getByRole("button");
+  await expect(scenes).toHaveCount(4);
+  for (const button of await scenes.all()) {
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    const mainImage = gallery.locator(".cinemaFrame img");
+    await expect(mainImage).toHaveAttribute(
+      "src",
+      await button.locator("img").getAttribute("src"),
+    );
+    await mainImage.evaluate((img) => img.decode());
+    await expect(gallery.locator(".cinemaFrame span")).toHaveText(
+      await button.getAttribute("aria-label"),
+    );
+  }
+  await gallery.getByRole("link", { name: "Criar livro em 3D" }).click();
+  await expect(page.locator(".style-picker [aria-pressed=true]")).toContainText(
+    "3D",
+  );
+});
+
+test("O estilo do comparador acompanha a abertura e a leitura", async ({
+  page,
+}) => {
+  await page.goto("/#realismo");
+  const portrait = page.locator(".compare img").first();
+  await expect(portrait).toHaveAttribute("src", "/art/portrait-1.webp");
+  const slider = page.getByRole("slider");
+  await slider.press("End");
+  await page.getByRole("button", { name: "Comparar com 3D" }).click();
+  await expect(portrait).toHaveAttribute("src", "/art/portrait-3d.webp");
+  await portrait.evaluate((img) => img.decode());
+  await expect(slider).toHaveValue("37");
+  await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText("3D");
+  await page.getByText("Ver exemplo").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator(".current .spread img")).toHaveAttribute(
+    "src",
+    "/art/sample-3d-1.webp",
+  );
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Realista", exact: true }).click();
+  await expect(portrait).toHaveAttribute("src", "/art/portrait-1.webp");
+});

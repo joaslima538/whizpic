@@ -306,7 +306,8 @@ test('prévias exigem autorização, respeitam cotas e ficam isoladas por sessã
     if(style==='realista')return image;
     return new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason)));
   }};
-  const server=createPilotServer({studioSessions:true,engine,hourlyLimit:3,dataDirectory:directory});
+  const adminCode='local-test-preview';
+  const server=createPilotServer({studioSessions:true,engine,hourlyLimit:3,dataDirectory:directory,adminCode});
   try{
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
     const base='http://127.0.0.1:'+server.address().port+'/api/pilot/';
@@ -332,8 +333,43 @@ test('prévias exigem autorização, respeitam cotas e ficam isoladas por sessã
     assert.equal((await fetch(path,{headers:owner})).status,404);
     assert.equal((await send()).status,429);
     assert.deepEqual(calls.slice(0,2),['realista','3d']);
+    // The dashboard waits for queued preview logs before the temp directory is removed.
+    const auth=await fetch(new URL('../admin/session',base),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:adminCode})});
+    const cookie=auth.headers.get('set-cookie').split(';')[0];
+    const report=await (await fetch(new URL('../admin/dashboard',base),{headers:{cookie}})).json();
+    assert.equal(report.running,0);
+    assert.equal(report.jobs.length,calls.length);
+    assert.ok(!JSON.stringify(report.jobs).includes(image));
   }finally{
     await new Promise(resolve=>server.close(resolve));
     await rm(directory,{recursive:true,force:true,maxRetries:3});
+  }
+});
+
+test('o guia 3D vem depois do elenco, e a capa substitui o guia nas próximas páginas',async()=>{
+  const edits=[],reviews=[];
+  const engine=createEngine('test-key',async (url,{body})=>{
+    if(url.endsWith('/images/edits')){
+      edits.push(body);
+      return Response.json({data:[{b64_json:'/9j/2Q=='}]});
+    }
+    reviews.push(JSON.parse(body));
+    return structured({issues:[],critical:false});
+  });
+  const book={brief:{...brief,style:'3d'},plan};
+  await engine.illustration({...book,index:-1},()=>{});
+  await engine.illustration({...book,index:0,anchor:image},()=>{});
+  assert.equal(edits.length,2);
+  const cover=edits[0].getAll('image[]');
+  assert.equal(cover.length,3);
+  assert.equal(cover[2].type,'image/jpeg');
+  assert.ok(cover[2].size>cover[0].size);
+  assert.match(edits[0].get('prompt'),/3: guia exclusivo de acabamento 3D/);
+  assert.match(edits[1].get('prompt'),/referência de continuidade da capa/);
+  assert.doesNotMatch(edits[1].get('prompt'),/guia exclusivo/);
+  assert.equal(edits[1].getAll('image[]').length,3);
+  for (const review of reviews) {
+    assert.match(review.instructions,/Confira volume, expressividade/);
+    assert.equal(review.input[0].content.filter(item=>item.type==='input_image').length,3);
   }
 });

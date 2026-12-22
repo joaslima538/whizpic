@@ -16,7 +16,7 @@ import {
   Pencil,
   ShieldCheck,
 } from "lucide-react";
-import { preferredStyle, showcaseStyles } from "../assets/piloto/styles";
+import { showcaseStyles } from "../assets/piloto/styles";
 import { sampleMessage, defaultMessage, dragonTitle } from "./Gift";
 import { books, personalize, paths, sampleBook } from "./books";
 
@@ -88,6 +88,7 @@ export default function Studio({
   id,
   close,
   checkout,
+  sampleStyle,
   sampleName = "Miguel",
 }) {
   const [view, setView] = useState(screen === "sample" ? "read" : screen);
@@ -98,7 +99,7 @@ export default function Studio({
           ...blank,
           name: sampleName,
           message: sampleMessage,
-          sampleStyle: preferredStyle(showcaseStyles),
+          sampleStyle,
         }
       : { ...blank, id },
   );

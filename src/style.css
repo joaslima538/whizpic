@@ -1771,3 +1771,212 @@ nav {
     display: none;
   }
 }
+.compareStyles {
+  background: white;
+  box-shadow: 0 3px 16px #36147112;
+  display: inline-flex;
+  border-radius: 30px;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 20px;
+}
+.compareStyles button {
+  min-height: 40px;
+  padding: 0 22px;
+  border-radius: 30px;
+}
+.compareStyles button[aria-pressed="true"] {
+  background: var(--purple);
+  color: white;
+}
+.compareStyles button[aria-pressed="false"]:hover {
+  background: var(--soft);
+}
+.cinema {
+  background:
+    radial-gradient(ellipse at 77% 45%, #422579, transparent 60%), #1c1146;
+  color: white;
+  overflow: hidden;
+}
+.cinema .wrap {
+  max-width: 1170px;
+  display: grid;
+  grid-template-columns: 1.24fr 1fr;
+  grid-template-areas: "frame copy" "frame controls";
+  column-gap: 7%;
+  align-items: center;
+  padding: clamp(58px, 6vw, 90px) 0;
+}
+.cinemaFrame {
+  grid-area: frame;
+  position: relative;
+  border: 6px solid #fff;
+  aspect-ratio: 1.4;
+  border-radius: 30px;
+  transform: rotate(-2.5deg);
+  box-shadow:
+    0 6px 0 #b494fb,
+    0 22px 50px #1007289e;
+  background: #291952;
+}
+.cinemaFrame::after,
+.cinemaFrame::before {
+  content: "✦";
+  position: absolute;
+  right: -8%;
+  top: -12%;
+  color: #ffdc66;
+  font-size: clamp(52px, 5.4vw, 85px);
+  transform: rotate(12deg);
+  line-height: 1;
+  z-index: 1;
+}
+.cinemaFrame::before {
+  top: auto;
+  right: auto;
+  left: -5%;
+  bottom: 4%;
+  font-size: 45px;
+  transform: rotate(-10deg);
+}
+.cinemaFrame img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 24px;
+}
+.cinemaFrame span {
+  position: absolute;
+  bottom: 4%;
+  left: 4%;
+  border-radius: 30px;
+  padding: 7px 15px;
+  font-weight: 850;
+  font-size: 15px;
+  color: white;
+  background: #160d40d9;
+}
+.cinemaCopy {
+  grid-area: copy;
+  align-self: end;
+}
+.cinemaCopy .eyebrow,
+.cinemaCopy em {
+  color: #ffdc66;
+  font-style: normal;
+}
+.cinemaCopy h2 {
+  font-size: clamp(38px, 4vw, 58px);
+  line-height: 1.06;
+  text-wrap: balance;
+}
+.cinemaCopy p {
+  color: #f6f2ff;
+  margin: 18px 0 24px;
+  font-size: clamp(17px, 1.4vw, 20px);
+}
+.cinemaControls {
+  grid-area: controls;
+  align-self: start;
+}
+.filmstrip {
+  display: flex;
+  gap: 14px;
+  margin: 0 0 28px 4px;
+}
+.filmstrip button {
+  border-radius: 14px;
+  width: clamp(56px, 5.2vw, 78px);
+  aspect-ratio: 1;
+  position: relative;
+}
+.filmstrip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.filmstrip button[aria-pressed="true"] {
+  box-shadow:
+    0 0 0 3px #301c5e,
+    0 0 0 6px #ffdc66;
+}
+.filmstrip button:focus-visible {
+  outline-color: #fff;
+  outline-offset: 8px;
+}
+.cinemaControls .primary {
+  background: #ffdc66;
+  color: var(--dark);
+  min-height: 50px;
+  box-shadow: 0 4px 0 #e58b19;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cinemaFrame img {
+    animation: lightUp 0.38s ease-out;
+  }
+  .filmstrip button:hover {
+    transform: translateY(-4px);
+  }
+  @keyframes lightUp {
+    from {
+      filter: brightness(1.24) saturate(0.8);
+    }
+  }
+}
+@media (max-width: 965px) {
+  .cinema .wrap {
+    grid-template-columns: 1fr 1fr;
+    gap: 0 6%;
+  }
+  .cinemaFrame {
+    aspect-ratio: 1.05;
+  }
+  .cinemaFrame img {
+    object-position: 65% 50%;
+  }
+}
+@media (max-width: 760px) {
+  .compareStyles {
+    justify-self: center;
+    margin-bottom: 0;
+  }
+  .realism .compare {
+    grid-row: 6;
+  }
+  .realism .primary {
+    grid-row: 7;
+  }
+  .cinema .wrap {
+    grid-template-columns: 100%;
+    grid-template-areas: "copy" "frame" "controls";
+    text-align: center;
+    max-width: 500px;
+    padding: 46px 0 50px;
+  }
+  .cinemaFrame {
+    width: 91%;
+    aspect-ratio: 1.42;
+    margin: 12px auto 34px;
+    border-width: 4px;
+  }
+  .cinemaFrame img {
+    object-position: center;
+  }
+  .cinemaFrame span {
+    font-size: 13px;
+    padding: 5px 10px;
+  }
+  .cinemaCopy p {
+    font-size: 16px;
+    margin: 14px 0 20px;
+  }
+  .filmstrip {
+    justify-content: center;
+    margin-left: 0;
+  }
+}
