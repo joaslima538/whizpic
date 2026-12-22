@@ -69,7 +69,9 @@ test("O estilo selecionado acompanha as páginas e o novo projeto", async ({
     }
     await page.keyboard.press("Escape");
   }
-  await page.getByRole("link", { name: "Criar meu livro" }).click();
+  await page
+    .getByRole("link", { name: "Criar meu livro", exact: true })
+    .click();
   const active = page.locator(".style-picker [aria-pressed=true]");
   await expect(active).toContainText("Ilustração digital");
   await page.locator('[data-choice-field=style][data-value="3d"]').click();
@@ -122,7 +124,7 @@ test("A abertura usa Realismo quando a aba tinha Cartoon selecionado", async ({
   );
 });
 
-test("A galeria de cinema apresenta as quatro cenas e abre o Estúdio em Ilustração digital", async ({
+test("A galeria de cinema apresenta as quatro cenas e abre o Estúdio em 3D", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -144,11 +146,9 @@ test("A galeria de cinema apresenta as quatro cenas e abre o Estúdio em Ilustra
       await button.getAttribute("aria-label"),
     );
   }
-  await gallery
-    .getByRole("link", { name: "Criar com ilustração digital" })
-    .click();
+  await gallery.getByRole("link", { name: "Criar meu livro em 3D" }).click();
   await expect(page.locator(".style-picker [aria-pressed=true]")).toContainText(
-    "Ilustração digital",
+    "3D",
   );
 });
 
@@ -164,6 +164,15 @@ test("O estilo do comparador acompanha a abertura e a leitura", async ({
   await expect(portrait).toHaveAttribute("src", "/art/portrait-3d.webp");
   await portrait.evaluate((img) => img.decode());
   await expect(slider).toHaveValue("37");
+  const compare = page.locator(".compare");
+  await compare.getByRole("button", { name: "Ver de perto" }).click();
+  await expect(slider).toHaveValue("0");
+  await expect(portrait).toHaveCSS("transform", "matrix(2, 0, 0, 2, 0, 0)");
+  await slider.press("End");
+  await expect(slider).toHaveValue("100");
+  await compare.getByRole("button", { name: "Ver tudo" }).click();
+  await expect(slider).toHaveValue("37");
+  await expect(portrait).toHaveCSS("transform", "none");
   await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText("3D");
   await page.getByText("Ver exemplo").click();
   await page.keyboard.press("ArrowRight");
@@ -250,3 +259,26 @@ for (const width of [320, 1440])
       );
     },
   );
+
+test("O link do rosto em 3D abre a comparação ampliada no celular", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#rosto-3d");
+  const frame = page.locator("#rosto-3d");
+  await expect(frame).toBeInViewport({ ratio: 0.95 });
+  await expect(frame).toHaveAttribute("data-zoomed", "true");
+  await expect(frame.getByRole("slider")).toHaveValue("0");
+  await expect(frame.locator("img").first()).toHaveAttribute(
+    "src",
+    "/art/portrait-3d.webp",
+  );
+  await page
+    .getByRole("button", { name: "Comparar com Ilustração digital" })
+    .click();
+  await expect(frame.locator("img").first()).toHaveAttribute(
+    "src",
+    "/art/portrait-digital.webp",
+  );
+  await expect(frame).toHaveAttribute("data-zoomed", "true");
+});

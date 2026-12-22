@@ -34,7 +34,7 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
   const edits = [];
   const stop = await visit(page, async (url, { body }) => {
     const prompt = body.get("prompt");
-    const style = prompt.includes("guia de desenho 3D")
+    const style = prompt.includes("guia de animação 3D")
       ? "3d"
       : prompt.includes("guia de ilustração digital")
         ? "digital"
@@ -96,17 +96,20 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
     const order = ["realista", "3d", "digital"];
     edits.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style));
     expect(edits.map((e) => e.style)).toEqual(order);
-    expect(edits[0].quality).toBe("high");
+    expect(edits.map((e) => e.quality)).toEqual(["high", "high", "medium"]);
+    expect(edits[1].prompt).toContain("distância entre os olhos");
+    expect(edits[1].prompt).toContain("espaços entre os dentes");
+    expect(edits[1].prompt).toContain("única referência de feições");
     expect(edits[0].prompt).toContain("distância entre os olhos");
-    expect(edits[1].prompt).toContain("desenho infantil 3D");
-    expect(edits[1].prompt).toContain("Segunda imagem: guia de desenho 3D");
+    expect(edits[1].prompt).toContain("animação 3D cinematográfica");
+    expect(edits[1].prompt).toContain("Segunda imagem: guia de animação 3D");
     expect(edits.map((edit) => edit.references.length)).toEqual([1, 2, 2]);
     const reference = Buffer.from(await edits[1].references[1].arrayBuffer());
     expect(reference.equals(await readFile("server/style-3d.jpg"))).toBe(true);
     await expect(page.locator(".photoStyles [aria-pressed=true]")).toHaveText(
       "3D",
     );
-    expect(edits[2].prompt).toContain("ilustração digital com acabamento");
+    expect(edits[2].prompt).toContain("ilustração digital em guache");
     expect(edits[2].prompt).toContain(
       "Segunda imagem: guia de ilustração digital",
     );
@@ -117,6 +120,12 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
     expect(digital.equals(reference)).toBe(false);
     await page.screenshot({ path: testInfo.outputPath("resultado.png") });
     const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Ver de perto" }).click();
+    await expect(dialog.locator(".photoResult")).toHaveAttribute(
+      "data-zoomed",
+      "true",
+    );
+    await dialog.getByRole("button", { name: "Ver tudo" }).click();
     for (const [label, id] of [
       ["Realismo", "realista"],
       ["3D", "3d"],

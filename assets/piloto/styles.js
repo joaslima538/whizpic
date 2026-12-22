@@ -7,12 +7,12 @@ export const artStyles = [
   {
     id: "3d",
     label: "3D",
-    description: "Desenho com formas redondas e cores vivas",
+    description: "Olhar expressivo e luz de cinema",
   },
   {
     id: "digital",
     label: "Ilustração digital",
-    description: "Expressões, texturas e luz de cinema",
+    description: "Pinceladas de guache e textura de papel",
   },
 ];
 

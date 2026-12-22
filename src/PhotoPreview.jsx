@@ -10,6 +10,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import ZoomButton from "./ZoomButton";
 import { artStyles } from "../assets/piloto/styles";
 import { platformAPI } from "../assets/piloto/studio";
 import "./photo.css";
@@ -223,12 +224,13 @@ async function generate(photo, styles, consent, signal, onResult) {
 
 function Results({ results, photo, busy, retry, checkout, style, select }) {
   const [original, compare] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const current = results[style];
   const label = artStyles.find((s) => s.id === style).label;
   const ready = ids.filter((id) => results[id]?.image).length;
   return (
     <>
-      <div className="photoResult">
+      <div className="photoResult" data-zoomed={zoomed}>
         {original || current?.image ? (
           <img
             src={original ? photo : current.image}
@@ -252,6 +254,9 @@ function Results({ results, photo, busy, retry, checkout, style, select }) {
             <strong>Ilustrando em {label}…</strong>
             <p>Pode levar alguns minutos.</p>
           </div>
+        )}
+        {(original || current?.image) && (
+          <ZoomButton zoomed={zoomed} setZoomed={setZoomed} />
         )}
         <button
           className="sourcePhoto"

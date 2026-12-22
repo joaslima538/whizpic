@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import {
   Sparkles,
   Clapperboard,
@@ -12,6 +12,7 @@ import {
   ChevronsLeftRight,
   MoveHorizontal,
 } from "lucide-react";
+import ZoomButton from "./ZoomButton";
 import { artStyles, preferredStyle, styleKey } from "../assets/piloto/styles";
 
 const portrait = (id) =>
@@ -28,13 +29,13 @@ export function useShowcaseStyle() {
   const [frame, setFrame] = useState(0);
   const hero = useRef(null);
   const displayed = playing ? artStyles[frame].id : active;
-  function select(id) {
+  const select = useCallback((id) => {
     play(false);
     setActive(id);
     try {
       sessionStorage.setItem(styleKey, id);
     } catch {}
-  }
+  }, []);
   function toggle() {
     if (playing) select(displayed);
     else {
@@ -237,7 +238,26 @@ export function StyleGallery({ active, select, open, pick }) {
 
 export function PortraitDemo({ pick, active, select }) {
   const { label } = artStyles.find((s) => s.id === active);
-  const [position, move] = useState(37);
+  const [zoomed, setZoomed] = useState(false);
+  const fullView = useState(37);
+  const [detailPosition, setDetailPosition] = useState(0);
+  const [position, move] = zoomed
+    ? [detailPosition, setDetailPosition]
+    : fullView;
+  useEffect(() => {
+    function openPortrait() {
+      if (window.location.hash !== "#rosto-3d") return;
+      select("3d");
+      setZoomed(true);
+      setDetailPosition(0);
+      document
+        .getElementById("realismo")
+        .scrollIntoView({ block: "center", behavior: "instant" });
+    }
+    openPortrait();
+    window.addEventListener("hashchange", openPortrait);
+    return () => window.removeEventListener("hashchange", openPortrait);
+  }, [select]);
   return (
     <section id="realismo" className="realism">
       <div className="wrap">
@@ -255,9 +275,9 @@ export function PortraitDemo({ pick, active, select }) {
               {
                 realista:
                   "No Realismo, o rosto mantém os traços da foto. O traje, o corpo e o universo ao redor ganham vida em desenho.",
-                "3d": "No 3D, os cachos viram espirais macias, as bochechas ficam redondinhas e até as estrelas parecem de massinha.",
+                "3d": "No 3D, repare no brilho dos olhos, na luz entre os fios de cabelo e no espacinho entre os dentes quando ela sorri.",
                 digital:
-                  "Na Ilustração digital, a luz contorna cada fio de cabelo. O brilho no olhar, as costuras e o pelo do bichinho dão à cena um ar de cinema.",
+                  "Na Ilustração digital, o lápis desenha cada mecha e as pinceladas de guache dão cor ao sorriso, ao traje e às estrelas.",
               }[active]
             }
           </p>
@@ -273,7 +293,7 @@ export function PortraitDemo({ pick, active, select }) {
                 aria-pressed={active === id}
                 onClick={() => {
                   select(id);
-                  if (position > 70) move(37);
+                  if (position > 70) move(zoomed ? 0 : 37);
                 }}
               >
                 {label}
@@ -288,18 +308,26 @@ export function PortraitDemo({ pick, active, select }) {
             Testar com minha foto <ArrowRight size={18} />
           </button>
         </div>
-        <div className="compare" style={{ "--position": position + "%" }}>
-          <img
-            loading="lazy"
-            src={portrait(active)}
-            alt={"Menina astronauta no estilo " + label}
-          />
-          <img
-            loading="lazy"
-            className="before"
-            src="/art/portrait-0.webp"
-            alt="Retrato de exemplo da mesma menina no jardim"
-          />
+        <div
+          id="rosto-3d"
+          className="compare"
+          data-zoomed={zoomed}
+          style={{ "--position": position + "%" }}
+        >
+          <div className="photoLayer">
+            <img
+              loading="lazy"
+              src={portrait(active)}
+              alt={"Menina astronauta no estilo " + label}
+            />
+          </div>
+          <div className="photoLayer before">
+            <img
+              loading="lazy"
+              src="/art/portrait-0.webp"
+              alt="Retrato de exemplo da mesma menina no jardim"
+            />
+          </div>
           <span className="divider">
             <ChevronsLeftRight />
           </span>
@@ -320,6 +348,7 @@ export function PortraitDemo({ pick, active, select }) {
             value={position}
             onChange={(e) => move(Number(e.target.value))}
           />
+          <ZoomButton zoomed={zoomed} setZoomed={setZoomed} />
         </div>
       </div>
     </section>
@@ -328,23 +357,23 @@ export function PortraitDemo({ pick, active, select }) {
 
 const scenes = [
   {
-    src: "family-digital",
+    src: "family-3d",
     label: "A chave alada",
     alt: "Uma menina e sua mãe descobrem uma chave com asas no jardim de uma casinha azul.",
   },
   {
-    src: "hero-digital",
+    src: "hero-3d",
     label: "O primeiro voo",
     alt: "Um menino de cachecol vermelho voa com Pingo sobre uma vila entre as nuvens.",
   },
   {
-    src: "sample-digital-1",
+    src: "sample-3d-1",
     position: "center 71%",
     label: "A estrela perdida",
     alt: "Um menino e um dragão admiram uma estrelinha na palma da mão.",
   },
   {
-    src: "sample-digital-2",
+    src: "sample-3d-2",
     position: "center top",
     label: "De volta ao céu",
     alt: "No alto da torre, os amigos acenam para a estrela que voltou ao céu.",
@@ -369,7 +398,7 @@ export function Cinema({ select }) {
         </div>
         <div className="cinemaCopy">
           <div className="eyebrow">
-            <Clapperboard size={22} /> Ilustração digital
+            <Clapperboard size={22} /> Animação 3D
           </div>
           <h2 id="cinema-title">
             Sua família <em>em cena!</em>
@@ -380,11 +409,7 @@ export function Cinema({ select }) {
           </p>
         </div>
         <div className="cinemaControls">
-          <div
-            className="filmstrip"
-            role="group"
-            aria-label="Cenas em ilustração digital"
-          >
+          <div className="filmstrip" role="group" aria-label="Cenas em 3D">
             {scenes.map(({ src, label }, index) => (
               <button
                 key={src}
@@ -396,12 +421,8 @@ export function Cinema({ select }) {
               </button>
             ))}
           </div>
-          <a
-            className="primary"
-            href="#/create"
-            onClick={() => select("digital")}
-          >
-            Criar com ilustração digital <ArrowRight size={19} />
+          <a className="primary" href="#/create" onClick={() => select("3d")}>
+            Criar meu livro em 3D <ArrowRight size={19} />
           </a>
         </div>
       </div>

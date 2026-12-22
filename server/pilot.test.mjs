@@ -286,7 +286,7 @@ test('a prévia oferece os três estilos e aceita repetir um por vez',()=>{
 });
 
 test('a ilustração e a revisão seguem o estilo escolhido, inclusive em projetos antigos',async()=>{
-  for(const [style,description] of [['3d','desenho infantil 3D'],['digital','ilustração digital com acabamento'],['cartoon','desenho cartoon 2D']]){
+  for(const [style,description] of [['3d','animação 3D cinematográfica'],['digital','ilustração digital em guache'],['cartoon','desenho cartoon 2D']]){
     let checked=false;
     const engine=createEngine('test-key', async(url,options)=>{
       if(url.endsWith('/images/edits')){
@@ -354,8 +354,8 @@ test('prévias exigem autorização, respeitam cotas e ficam isoladas por sessã
 });
 
 for (const [style,guide,reviewHint] of [
-  ['3d','guia de desenho 3D','cabelo esculpido'],
-  ['digital','guia de ilustração digital','Confira volume, expressividade']
+  ['3d','guia de animação 3D','Confira luz de cinema'],
+  ['digital','guia de ilustração digital','Confira pinceladas de guache']
 ]) test('o guia vem depois do elenco e dá lugar à capa nas próximas páginas em '+style,async()=>{
   const edits=[],reviews=[];
   const engine=createEngine('test-key',async (url,{body})=>{
@@ -376,7 +376,7 @@ for (const [style,guide,reviewHint] of [
   assert.ok(cover[2].size>cover[0].size);
   assert.ok(edits[0].get('prompt').includes('3: '+guide));
   assert.match(edits[1].get('prompt'),/referência de continuidade da capa/);
-  assert.doesNotMatch(edits[1].get('prompt'),/guia de desenho 3D|guia de ilustração digital/);
+  assert.doesNotMatch(edits[1].get('prompt'),/guia de animação 3D|guia de ilustração digital/);
   assert.equal(edits[1].getAll('image[]').length,3);
   for (const review of reviews) {
     assert.ok(review.instructions.includes(reviewHint));

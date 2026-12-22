@@ -252,3 +252,36 @@ input[hidden] {
   padding: 0;
   margin: 0;
 }
+
+.portraitZoom {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  min-height: 40px;
+  gap: 6px;
+  padding: 6px 12px;
+  background: #201448e8;
+  color: white;
+  font-size: 14px;
+  font-weight: 800;
+  border-radius: 24px;
+  box-shadow: 0 2px 10px #1e09422e;
+}
+.portraitZoom:focus-visible {
+  outline: 3px solid #ffcc4f;
+  outline-offset: 2px;
+}
+.compare[data-zoomed="true"] img {
+  transform: scale(2);
+  transform-origin: 54% 17%;
+}
+.photoResult[data-zoomed="true"] > img {
+  transform: scale(1.75);
+  transform-origin: 50% 30%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .compare img,
+  .photoResult > img {
+    transition: transform 0.35s ease;
+  }
+}
