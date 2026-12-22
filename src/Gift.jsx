@@ -1,3 +1,4 @@
+import { artStyles } from "../assets/piloto/styles";
 import React, { useState } from "react";
 import { ArrowRight, BookOpen, Gift, Sparkles, Star } from "lucide-react";
 
@@ -25,7 +26,7 @@ export function Jacket({ name, cover, title }) {
   );
 }
 
-export function GiftDemo({ open, checkout }) {
+export function GiftDemo({ open, checkout, active }) {
   const [input, type] = useState("");
   const name = input.trim() || "Miguel";
   return (
@@ -89,7 +90,13 @@ export function GiftDemo({ open, checkout }) {
           </button>
           <button
             className="plain"
-            onClick={() => checkout({ name, message: sampleMessage })}
+            onClick={() =>
+              checkout({
+                name,
+                message: sampleMessage,
+                style: artStyles.find((s) => s.id === active).label,
+              })
+            }
           >
             Simular pedido <ArrowRight size={18} />
           </button>

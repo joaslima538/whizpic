@@ -17,7 +17,13 @@ import {
   BookHeart,
 } from "lucide-react";
 import PhotoPreview from "./PhotoPreview";
-import { StyleScene, PortraitDemo, Cinema, useShowcaseStyle } from "./Showcase";
+import {
+  StyleScene,
+  PortraitDemo,
+  Cinema,
+  StyleGallery,
+  useShowcaseStyle,
+} from "./Showcase";
 import { books } from "./books";
 import Studio from "./Studio";
 import { platformAPI } from "../assets/piloto/studio.js";
@@ -27,6 +33,7 @@ import "./style.css";
 import { GiftDemo, Bedtime } from "./Gift";
 import Checkout from "./Checkout";
 import "./gift.css";
+import "./styles-gallery.css";
 
 const categories = ["Todas", ...new Set(books.map((b) => b.category))];
 const steps = [
@@ -36,7 +43,7 @@ const steps = [
   ],
   [
     "Apresente o protagonista",
-    "Conte como é a criança ou envie uma foto autorizada. Escolha entre Realista, 3D e Cartoon.",
+    "Conte como é a criança ou envie uma foto autorizada. Escolha entre Realismo, 3D e Ilustração digital.",
   ],
   [
     "Abra seu livro",
@@ -46,7 +53,7 @@ const steps = [
 const faq = [
   [
     "Como meu filho aparece nas ilustrações?",
-    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria três retratos da mesma aventura. No Realista, o rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. No 3D, o rosto, a roupa e o cenário ganham o acabamento de um filme de animação. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
+    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria três retratos da mesma aventura. No Realismo, o rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. O 3D usa formas arredondadas e cores vivas de desenho infantil. Na Ilustração digital, a luz e as texturas dão profundidade de cinema à cena. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
   ],
   [
     "Posso criar sem enviar uma foto?",
@@ -116,7 +123,7 @@ function Header({ open, filter }) {
       <div className="wrap bar">
         <Logo />
         <nav className={menu ? "active" : ""}>
-          <a href="#realismo">Antes e depois</a>
+          <a href="#estilos">Os 3 estilos</a>
           <div className="drop">
             <button aria-expanded={drop} onClick={() => setDrop(!drop)}>
               Coleções <ChevronDown size={16} />
@@ -192,10 +199,13 @@ function Hero({ open, pick, style }) {
             <Rays />
           </h1>
           <p>
-            Envie uma foto e veja seu filho nas páginas de uma aventura
-            ilustrada com um dragão.
+            Envie uma foto e descubra três jeitos de ilustrar a aventura do seu
+            filho com o dragão Pingo.
           </p>
-          <div className="heroactions">
+          <div
+            className="heroactions"
+            onClickCapture={() => style.select(style.displayed)}
+          >
             <button className="primary big" onClick={pick}>
               <Camera size={23} />
               Enviar foto
@@ -208,7 +218,11 @@ function Hero({ open, pick, style }) {
               Ver exemplo
             </button>
           </div>
-          <a className="giftLink" href="#presente">
+          <a
+            className="giftLink"
+            href="#presente"
+            onClick={() => style.select(style.displayed)}
+          >
             <BookHeart size={18} /> Testar com um nome, sem foto{" "}
             <ChevronRight size={16} />
           </a>
@@ -394,7 +408,7 @@ function App() {
   const [order, checkout] = useState(null);
   useEffect(() => {
     const section = window.location.hash.slice(1);
-    if (["presente", "cinema", "realismo"].includes(section))
+    if (["presente", "cinema", "realismo", "estilos"].includes(section))
       document.getElementById(section).scrollIntoView({ behavior: "instant" });
   }, []);
   function open(screen, id = 0, sampleName) {
@@ -418,8 +432,9 @@ function App() {
           }}
         />
         <Hero open={open} pick={pick} style={style} />
+        <StyleGallery {...style} open={open} pick={pick} />
         <Collection {...{ open, category, filter }} />
-        <GiftDemo open={open} checkout={checkout} />
+        <GiftDemo open={open} checkout={checkout} active={style.active} />
         <PortraitDemo pick={pick} {...style} />
         <Cinema select={style.select} />
         <section className="how" id="como">
@@ -492,7 +507,8 @@ function App() {
       {view?.screen === "photo" ? (
         <PhotoPreview
           checkout={checkout}
-          preferred={style.active}
+          style={style.active}
+          select={style.select}
           file={view.file}
           key={view.key}
           pick={pick}

@@ -1,28 +1,26 @@
 export const artStyles = [
   {
     id: "realista",
-    label: "Realista",
+    label: "Realismo",
     description: "Rosto natural, corpo e cenário ilustrados",
   },
   {
     id: "3d",
     label: "3D",
-    description: "Ilustração digital com luz e volume de cinema",
+    description: "Desenho com formas redondas e cores vivas",
   },
   {
-    id: "cartoon",
-    label: "Cartoon",
-    description: "Traços de desenho e cores vibrantes",
+    id: "digital",
+    label: "Ilustração digital",
+    description: "Expressões, texturas e luz de cinema",
   },
 ];
-export const showcaseStyles = artStyles.filter(
-  ({ id }) => id === "realista" || id === "3d",
-);
+
 export const styleKey = "whizpic-art-style";
-export function preferredStyle(available = artStyles) {
+export function preferredStyle(fallback = "realista") {
   try {
     const value = sessionStorage.getItem(styleKey);
-    if (available.some((style) => style.id === value)) return value;
+    if (artStyles.some((style) => style.id === value)) return value;
   } catch {}
-  return "realista";
+  return fallback;
 }

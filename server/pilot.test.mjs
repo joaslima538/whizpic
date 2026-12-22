@@ -3,7 +3,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
-import {createEngine,validateBrief} from './engine.mjs';
+import {createEngine,validateBrief,validatePreview} from './engine.mjs';
 import {createPilotServer} from './index.mjs';
 
 const image = 'data:image/jpeg;base64,/9j/2Q==';
@@ -278,14 +278,21 @@ test('publicação de coleções exige sessão administrativa e personalização
   }
 });
 
-test('a ilustração e a revisão seguem a escolha entre 3D e cartoon',async()=>{
-  for(const [style,description] of [['3d','animação 3D estilizada'],['cartoon','desenho cartoon 2D']]){
+test('a prévia oferece os três estilos e aceita repetir um por vez',()=>{
+  const input={consent:true,photo:image};
+  assert.deepEqual(validatePreview(input).styles,['realista','3d','digital']);
+  assert.deepEqual(validatePreview({...input,styles:['digital']}).styles,['digital']);
+  assert.throws(()=>validatePreview({...input,styles:['cartoon']}),/estilo válido/);
+});
+
+test('a ilustração e a revisão seguem o estilo escolhido, inclusive em projetos antigos',async()=>{
+  for(const [style,description] of [['3d','desenho infantil 3D'],['digital','ilustração digital com acabamento'],['cartoon','desenho cartoon 2D']]){
     let checked=false;
     const engine=createEngine('test-key', async(url,options)=>{
       if(url.endsWith('/images/edits')){
         const prompt=options.body.get('prompt');
         assert.ok(prompt.includes(description));
-        assert.doesNotMatch(prompt,/Mantenha o rosto com aparência fotográfica/);
+        assert.doesNotMatch(prompt,/Mantenha as proporções originais, a textura da pele e o rosto com aparência fotográfica/);
         return Response.json({data:[{b64_json:'/9j/2Q=='}]});
       }
       assert.ok(options.body.includes(description));
@@ -346,7 +353,10 @@ test('prévias exigem autorização, respeitam cotas e ficam isoladas por sessã
   }
 });
 
-test('o guia 3D vem depois do elenco, e a capa substitui o guia nas próximas páginas',async()=>{
+for (const [style,guide,reviewHint] of [
+  ['3d','guia de desenho 3D','cabelo esculpido'],
+  ['digital','guia de ilustração digital','Confira volume, expressividade']
+]) test('o guia vem depois do elenco e dá lugar à capa nas próximas páginas em '+style,async()=>{
   const edits=[],reviews=[];
   const engine=createEngine('test-key',async (url,{body})=>{
     if(url.endsWith('/images/edits')){
@@ -356,7 +366,7 @@ test('o guia 3D vem depois do elenco, e a capa substitui o guia nas próximas p�
     reviews.push(JSON.parse(body));
     return structured({issues:[],critical:false});
   });
-  const book={brief:{...brief,style:'3d'},plan};
+  const book={brief:{...brief,style},plan};
   await engine.illustration({...book,index:-1},()=>{});
   await engine.illustration({...book,index:0,anchor:image},()=>{});
   assert.equal(edits.length,2);
@@ -364,12 +374,12 @@ test('o guia 3D vem depois do elenco, e a capa substitui o guia nas próximas p�
   assert.equal(cover.length,3);
   assert.equal(cover[2].type,'image/jpeg');
   assert.ok(cover[2].size>cover[0].size);
-  assert.match(edits[0].get('prompt'),/3: guia exclusivo de acabamento 3D/);
+  assert.ok(edits[0].get('prompt').includes('3: '+guide));
   assert.match(edits[1].get('prompt'),/referência de continuidade da capa/);
-  assert.doesNotMatch(edits[1].get('prompt'),/guia exclusivo/);
+  assert.doesNotMatch(edits[1].get('prompt'),/guia de desenho 3D|guia de ilustração digital/);
   assert.equal(edits[1].getAll('image[]').length,3);
   for (const review of reviews) {
-    assert.match(review.instructions,/Confira volume, expressividade/);
+    assert.ok(review.instructions.includes(reviewHint));
     assert.equal(review.input[0].content.filter(item=>item.type==='input_image').length,3);
   }
 });

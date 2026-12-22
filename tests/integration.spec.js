@@ -39,15 +39,17 @@ test("O estilo selecionado acompanha as páginas e o novo projeto", async ({
 }) => {
   await page.goto("/");
   await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText(
-    "Realista",
+    "Realismo",
   );
   await expect(page.locator(".artPicker button")).toHaveText([
-    "Realista",
+    "Realismo",
     "3D",
+    "Ilustração digital",
   ]);
   for (const [label, id] of [
-    ["Realista", "realista"],
+    ["Realismo", "realista"],
     ["3D", "3d"],
+    ["Ilustração digital", "digital"],
   ]) {
     await page.getByRole("button", { name: label, exact: true }).click();
     await expect(page.locator(".scene .selected")).toHaveAttribute(
@@ -69,12 +71,12 @@ test("O estilo selecionado acompanha as páginas e o novo projeto", async ({
   }
   await page.getByRole("link", { name: "Criar meu livro" }).click();
   const active = page.locator(".style-picker [aria-pressed=true]");
+  await expect(active).toContainText("Ilustração digital");
+  await page.locator('[data-choice-field=style][data-value="3d"]').click();
   await expect(active).toContainText("3D");
-  await page.locator("[data-choice-field=style][data-value=cartoon]").click();
-  await expect(active).toContainText("Cartoon");
   await page.locator("[data-choice-field=style][data-value=realista]").click();
-  await expect(active).toContainText("Realista");
-  await expect(page.locator("#summary")).toContainText("Realista");
+  await expect(active).toContainText("Realismo");
+  await expect(page.locator("#summary")).toContainText("Realismo");
 });
 
 test("Comparador acessível e logo inteira no rodapé", async ({ page }) => {
@@ -97,7 +99,7 @@ test("Comparador acessível e logo inteira no rodapé", async ({ page }) => {
   }
 });
 
-test("A abertura usa Realista quando a aba tinha Cartoon selecionado", async ({
+test("A abertura usa Realismo quando a aba tinha Cartoon selecionado", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -106,11 +108,12 @@ test("A abertura usa Realista quando a aba tinha Cartoon selecionado", async ({
   );
   await page.goto("/");
   await expect(page.locator(".artPicker button")).toHaveText([
-    "Realista",
+    "Realismo",
     "3D",
+    "Ilustração digital",
   ]);
   await expect(page.locator(".artPicker [aria-pressed=true]")).toHaveText(
-    "Realista",
+    "Realismo",
   );
   await page.getByText("Ver exemplo").click();
   await expect(page.locator(".current .spread img")).toHaveAttribute(
@@ -119,7 +122,7 @@ test("A abertura usa Realista quando a aba tinha Cartoon selecionado", async ({
   );
 });
 
-test("A galeria de cinema apresenta as quatro cenas e abre o Estúdio em 3D", async ({
+test("A galeria de cinema apresenta as quatro cenas e abre o Estúdio em Ilustração digital", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -141,9 +144,11 @@ test("A galeria de cinema apresenta as quatro cenas e abre o Estúdio em 3D", as
       await button.getAttribute("aria-label"),
     );
   }
-  await gallery.getByRole("link", { name: "Criar livro em 3D" }).click();
+  await gallery
+    .getByRole("link", { name: "Criar com ilustração digital" })
+    .click();
   await expect(page.locator(".style-picker [aria-pressed=true]")).toContainText(
-    "3D",
+    "Ilustração digital",
   );
 });
 
@@ -167,6 +172,81 @@ test("O estilo do comparador acompanha a abertura e a leitura", async ({
     "/art/sample-3d-1.webp",
   );
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Realista", exact: true }).click();
+  await page.getByRole("button", { name: "Realismo", exact: true }).click();
   await expect(portrait).toHaveAttribute("src", "/art/portrait-1.webp");
 });
+
+test("A apresentação alterna os três estilos e respeita a pausa", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const current = page.locator(".artPicker [aria-pressed=true]");
+  await expect(current).toHaveText("Realismo");
+  await expect(current).toHaveText("3D", { timeout: 7000 });
+  await expect(current).toHaveText("Ilustração digital", { timeout: 7000 });
+  await page.getByRole("button", { name: "Pausar apresentação" }).click();
+  await expect(
+    page.getByRole("button", { name: "Reproduzir apresentação" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(current).toHaveText("Ilustração digital");
+  await expect(page.locator(".world")).toHaveAttribute("data-playing", "false");
+});
+
+for (const width of [320, 1440])
+  test(
+    "Comparação de cenas e leitura até o checkout em " + width + "px",
+    async ({ page }) => {
+      await page.setViewportSize({ width, height: 850 });
+      await page.goto("/#estilos");
+      const trio = page.locator("#estilos");
+      await expect(trio).toBeInViewport();
+      await expect(page.locator(".world")).toHaveAttribute(
+        "data-playing",
+        "false",
+      );
+      for (const [scene, prefix] of [
+        ["No espaço", "portrait-"],
+        ["Nas nuvens", "hero-"],
+        ["À luz das estrelas", "sample-"],
+      ]) {
+        await trio.getByRole("button", { name: scene }).click();
+        for (const [label, id] of [
+          ["Realismo", "realista"],
+          ["3D", "3d"],
+          ["Ilustração digital", "digital"],
+        ]) {
+          const button = trio.getByRole("button", {
+            name: "Escolher " + label,
+          });
+          const picture = button.locator("img");
+          await expect(picture).toHaveAttribute(
+            "src",
+            "/art/" +
+              prefix +
+              (prefix === "portrait-" && id === "realista" ? "1" : id) +
+              (prefix === "sample-" ? "-1" : "") +
+              ".webp",
+          );
+          await picture.evaluate((el) => el.decode());
+          await button.click();
+          await expect(button).toHaveAttribute("aria-pressed", "true");
+          await expect(trio.locator(".plain")).toContainText(
+            "Folhear em " + label,
+          );
+        }
+      }
+      await trio
+        .getByRole("button", { name: "Folhear em Ilustração digital" })
+        .click();
+      await expect(page.locator(".current .spread img")).toHaveAttribute(
+        "src",
+        "/art/hero-digital.webp",
+      );
+      await page.locator(".readerActions .simulate").click();
+      await expect(page.locator(".orderPreview")).toContainText(
+        "Ilustração digital",
+      );
+    },
+  );

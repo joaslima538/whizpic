@@ -323,7 +323,7 @@ function finalBook() {
 
 function renderSummary() {
   const ready=connection==='ready';
-  summary.innerHTML=`<h3>Seu projeto</h3><dl><dt>Título</dt><dd>${esc(draft.plan?.title||draft.brief.title||'Em definição')}</dd><dt>Páginas</dt><dd>${draft.brief.count} + capa</dd><dt>Elenco</dt><dd>${draft.brief.characters.length}</dd><dt>Arte</dt><dd>${artStyles.find(s=>s.id===draft.brief.style)?.label || 'Ilustrado'}</dd></dl>
+  summary.innerHTML=`<h3>Seu projeto</h3><dl><dt>Título</dt><dd>${esc(draft.plan?.title||draft.brief.title||'Em definição')}</dd><dt>Páginas</dt><dd>${draft.brief.count} + capa</dd><dt>Elenco</dt><dd>${draft.brief.characters.length}</dd><dt>Arte</dt><dd>${artStyles.find(s=>s.id===draft.brief.style)?.label || (draft.brief.style==='cartoon'?'Cartoon (anterior)':'Ilustrado')}</dd></dl>
     <div class="connection" data-ready="${ready}"><strong>${ready?'Motor conectado':connection==='checking'?'Verificando o motor':'Motor indisponível neste endereço'}</strong>
     <p>${ready?'Texto e imagens são gerados sob demanda.':connection==='checking'?'Aguarde um instante.':'Você pode preencher o briefing e folhear um livro de exemplo.'}</p></div>
     <a class="text-link prototype-link" href="/assets/natal/">Ver exemplo de livro finalizado →</a>

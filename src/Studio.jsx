@@ -16,7 +16,7 @@ import {
   Pencil,
   ShieldCheck,
 } from "lucide-react";
-import { showcaseStyles } from "../assets/piloto/styles";
+import { artStyles } from "../assets/piloto/styles";
 import { sampleMessage, defaultMessage, dragonTitle } from "./Gift";
 import { books, personalize, paths, sampleBook } from "./books";
 
@@ -475,7 +475,7 @@ export default function Studio({
                     message: data.message,
                     ...(example
                       ? {
-                          style: showcaseStyles.find(
+                          style: artStyles.find(
                             (s) => s.id === data.sampleStyle,
                           ).label,
                         }

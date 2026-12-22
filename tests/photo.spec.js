@@ -33,15 +33,21 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
 }, testInfo) => {
   const edits = [];
   const stop = await visit(page, async (url, { body }) => {
+    const prompt = body.get("prompt");
+    const style = prompt.includes("guia de desenho 3D")
+      ? "3d"
+      : prompt.includes("guia de ilustração digital")
+        ? "digital"
+        : "realista";
     edits.push({
+      style,
       url,
-      prompt: body.get("prompt"),
+      prompt,
       source: body.get("image[]"),
       references: body.getAll("image[]"),
       quality: body.get("quality"),
       fidelity: body.get("input_fidelity"),
     });
-    const style = ["realista", "3d", "cartoon"][edits.length - 1];
     const jpg = await readFile(
       "public/art/sample-" + style + "-1.webp",
       "base64",
@@ -87,20 +93,35 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
       ).toBe(uploads[0].photo.split(",")[1]);
       expect(edit.fidelity).toBe("high");
     }
+    const order = ["realista", "3d", "digital"];
+    edits.sort((a, b) => order.indexOf(a.style) - order.indexOf(b.style));
+    expect(edits.map((e) => e.style)).toEqual(order);
     expect(edits[0].quality).toBe("high");
     expect(edits[0].prompt).toContain("distância entre os olhos");
-    expect(edits[1].prompt).toContain("animação 3D estilizada");
-    expect(edits[1].prompt).toContain("Segunda imagem: guia exclusivo");
-    expect(edits.map((edit) => edit.references.length)).toEqual([1, 2, 1]);
+    expect(edits[1].prompt).toContain("desenho infantil 3D");
+    expect(edits[1].prompt).toContain("Segunda imagem: guia de desenho 3D");
+    expect(edits.map((edit) => edit.references.length)).toEqual([1, 2, 2]);
     const reference = Buffer.from(await edits[1].references[1].arrayBuffer());
     expect(reference.equals(await readFile("server/style-3d.jpg"))).toBe(true);
     await expect(page.locator(".photoStyles [aria-pressed=true]")).toHaveText(
       "3D",
     );
-    expect(edits[2].prompt).toContain("desenho cartoon 2D");
+    expect(edits[2].prompt).toContain("ilustração digital com acabamento");
+    expect(edits[2].prompt).toContain(
+      "Segunda imagem: guia de ilustração digital",
+    );
+    const digital = Buffer.from(await edits[2].references[1].arrayBuffer());
+    expect(digital.equals(await readFile("server/style-digital.jpg"))).toBe(
+      true,
+    );
+    expect(digital.equals(reference)).toBe(false);
     await page.screenshot({ path: testInfo.outputPath("resultado.png") });
     const dialog = page.getByRole("dialog");
-    for (const label of ["Realista", "3D", "Cartoon"]) {
+    for (const [label, id] of [
+      ["Realismo", "realista"],
+      ["3D", "3d"],
+      ["Ilustração digital", "digital"],
+    ]) {
       await dialog.getByRole("button", { name: label, exact: true }).click();
       await dialog
         .getByAltText("Prévia " + label)
@@ -108,12 +129,11 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
       const download = page.waitForEvent("download");
       await dialog.getByRole("link", { name: "Baixar " + label }).click();
       expect((await download).suggestedFilename()).toBe(
-        "whizpic-" + label.toLowerCase() + ".jpg",
+        "whizpic-" + id + ".jpg",
       );
     }
-    await dialog.getByRole("button", { name: "3D", exact: true }).click();
     const selectedImage = await dialog
-      .getByAltText("Prévia 3D")
+      .getByAltText("Prévia Ilustração digital")
       .getAttribute("src");
     await dialog.getByText("Simular pedido").click();
     const checkout = page.locator(".checkout");
@@ -121,22 +141,26 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
       "src",
       selectedImage,
     );
-    await expect(checkout.locator(".orderPreview")).toContainText("3D");
+    await expect(checkout.locator(".orderPreview")).toContainText(
+      "Ilustração digital",
+    );
     await checkout.getByLabel("Nome da criança").fill("Tomás");
     await checkout.getByText("Ir para o checkout").click();
     await expect(checkout.locator(".letter")).toContainText("Para Tomás");
     await checkout.getByText("Confirmar simulação").click();
     await expect(checkout.locator(".jacketTitle")).toContainText("Tomás");
     await checkout.getByText("Voltar à prévia").click();
-    await expect(dialog.getByAltText("Prévia 3D")).toHaveAttribute(
-      "src",
-      selectedImage,
-    );
+    await expect(
+      dialog.getByAltText("Prévia Ilustração digital"),
+    ).toHaveAttribute("src", selectedImage);
     expect(uploads).toHaveLength(1);
     await dialog.getByText("Ver foto").click();
     await expect(dialog.getByAltText("Foto original")).toBeVisible();
     await dialog.getByText("Apagar e fechar").click();
     await expect(dialog).toHaveCount(0);
+    await expect(page.locator(".edition[aria-pressed=true]")).toContainText(
+      "Ilustração digital",
+    );
     expect(new URL(page.url()).hash).toBe("");
     expect(await page.evaluate(() => localStorage.length)).toBe(0);
   } finally {
@@ -149,7 +173,10 @@ test("Falha isolada permite gerar somente o estilo que faltou", async ({
 }) => {
   let attempts = 0;
   const stop = await visit(page, async (url, { body }) => {
-    if (body.get("prompt").includes("cartoon 2D") && attempts++ === 0)
+    if (
+      body.get("prompt").includes("guia de ilustração digital") &&
+      attempts++ === 0
+    )
       return Response.json({ error: {} }, { status: 500 });
     return Response.json({
       data: [
@@ -172,13 +199,13 @@ test("Falha isolada permite gerar somente o estilo que faltou", async ({
     await page.getByRole("button", { name: "Gerar 3 prévias" }).click();
     await page
       .getByRole("dialog")
-      .getByText("Cartoon", { exact: true })
+      .getByText("Ilustração digital", { exact: true })
       .click();
-    await page.getByText("Tentar Cartoon de novo").click();
+    await page.getByText("Tentar Ilustração digital de novo").click();
     await expect(page.getByText(/3 de 3 prévias prontas/)).toBeVisible({
       timeout: 12000,
     });
-    expect(batches).toEqual([["realista", "3d", "cartoon"], ["cartoon"]]);
+    expect(batches).toEqual([["realista", "3d", "digital"], ["digital"]]);
   } finally {
     await stop();
   }
@@ -194,5 +221,5 @@ test("Bloqueia fotos inválidas e informa quando o serviço não está disponív
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Gerar 3 prévias" }).click();
   await expect(page.getByRole("alert")).toContainText("indisponível");
-  await expect(page.getByText("Baixar Realista")).toHaveCount(0);
+  await expect(page.getByText("Baixar Realismo")).toHaveCount(0);
 });
