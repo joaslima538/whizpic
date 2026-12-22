@@ -43,7 +43,7 @@ const steps = [
   ],
   [
     "Apresente o protagonista",
-    "Conte como é a criança ou envie uma foto autorizada. Escolha entre Realismo, 3D e Ilustração digital.",
+    "Conte como é a criança ou envie uma foto autorizada. Escolha entre Realismo e 3D.",
   ],
   [
     "Abra seu livro",
@@ -53,7 +53,7 @@ const steps = [
 const faq = [
   [
     "Como meu filho aparece nas ilustrações?",
-    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria três retratos da mesma aventura. No Realismo, o rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. O 3D transforma a criança em personagem de filme de animação, com olhos mais expressivos e luz suave. A Ilustração digital recria a cena com pinceladas de guache e traços de lápis de cor. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
+    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria dois retratos da mesma aventura. No Realismo, o rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. No 3D, a criança vira personagem de animação, com proporções faciais naturais e iluminação de cinema. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
   ],
   [
     "Posso criar sem enviar uma foto?",
@@ -123,7 +123,7 @@ function Header({ open, filter }) {
       <div className="wrap bar">
         <Logo />
         <nav className={menu ? "active" : ""}>
-          <a href="#estilos">Os 3 estilos</a>
+          <a href="#estilos">Estilos</a>
           <div className="drop">
             <button aria-expanded={drop} onClick={() => setDrop(!drop)}>
               Coleções <ChevronDown size={16} />
@@ -199,8 +199,8 @@ function Hero({ open, pick, style }) {
             <Rays />
           </h1>
           <p>
-            Envie uma foto e descubra três jeitos de ilustrar a aventura do seu
-            filho com o dragão Pingo.
+            Envie uma foto e veja seu filho voar com o dragão Pingo em dois
+            estilos, Realismo e 3D.
           </p>
           <div
             className="heroactions"
@@ -422,7 +422,7 @@ function App() {
           hidden
           type="file"
           accept="image/jpeg,image/png,image/webp"
-          aria-label="Foto para as três prévias"
+          aria-label="Foto para as duas prévias"
           ref={input}
           onChange={(e) => {
             const file = e.target.files[0];

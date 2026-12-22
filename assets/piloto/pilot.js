@@ -888,6 +888,10 @@ root.addEventListener('click',async event=>{
 });
 
 try { draft=await load()||draft; } catch { notice('O navegador não conseguiu recuperar o rascunho.',true); }
+// Retain the painted finish for books with art already in progress.
+if (draft.brief.style==='digital') {
+  draft.brief.style=Object.keys(draft.images).length || draft.pending || draft.auto ? 'ilustrado' : '3d';
+}
 draft.reviews ||= {};
 if (draft.step>maxStep()) draft.step=maxStep();
 render();

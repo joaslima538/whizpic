@@ -278,15 +278,17 @@ test('publicação de coleções exige sessão administrativa e personalização
   }
 });
 
-test('a prévia oferece os três estilos e aceita repetir um por vez',()=>{
+test('a prévia oferece os dois estilos e aceita repetir um por vez',()=>{
   const input={consent:true,photo:image};
-  assert.deepEqual(validatePreview(input).styles,['realista','3d','digital']);
-  assert.deepEqual(validatePreview({...input,styles:['digital']}).styles,['digital']);
+  assert.deepEqual(validatePreview(input).styles,['realista','3d']);
+  assert.deepEqual(validatePreview({...input,styles:['3d']}).styles,['3d']);
+  assert.throws(()=>validatePreview({...input,styles:['digital']}),/estilo válido/);
+  assert.throws(()=>validateBrief({...brief,style:'digital'}),/opções do livro/);
   assert.throws(()=>validatePreview({...input,styles:['cartoon']}),/estilo válido/);
 });
 
 test('a ilustração e a revisão seguem o estilo escolhido, inclusive em projetos antigos',async()=>{
-  for(const [style,description] of [['3d','animação 3D cinematográfica'],['digital','ilustração digital em guache'],['cartoon','desenho cartoon 2D']]){
+  for(const [style,description] of [['3d','animação 3D cinematográfica'],['cartoon','desenho cartoon 2D']]){
     let checked=false;
     const engine=createEngine('test-key', async(url,options)=>{
       if(url.endsWith('/images/edits')){
@@ -296,7 +298,7 @@ test('a ilustração e a revisão seguem o estilo escolhido, inclusive em projet
         return Response.json({data:[{b64_json:'/9j/2Q=='}]});
       }
       assert.ok(options.body.includes(description));
-      assert.ok(options.body.includes('Aceite olhos e feições de desenho'));
+      assert.ok(options.body.includes(style==='3d'?'anatomia facial natural':'Aceite olhos e feições de desenho'));
       checked=true;
       return structured({issues:[],critical:false});
     });
@@ -353,10 +355,7 @@ test('prévias exigem autorização, respeitam cotas e ficam isoladas por sessã
   }
 });
 
-for (const [style,guide,reviewHint] of [
-  ['3d','guia de animação 3D','Confira luz de cinema'],
-  ['digital','guia de ilustração digital','Confira pinceladas de guache']
-]) test('o guia vem depois do elenco e dá lugar à capa nas próximas páginas em '+style,async()=>{
+test('o guia 3D vem depois do elenco e dá lugar à capa nas próximas páginas',async()=>{
   const edits=[],reviews=[];
   const engine=createEngine('test-key',async (url,{body})=>{
     if(url.endsWith('/images/edits')){
@@ -366,20 +365,26 @@ for (const [style,guide,reviewHint] of [
     reviews.push(JSON.parse(body));
     return structured({issues:[],critical:false});
   });
-  const book={brief:{...brief,style},plan};
+  const book={brief:{...brief,style:'3d'},plan};
   await engine.illustration({...book,index:-1},()=>{});
   await engine.illustration({...book,index:0,anchor:image},()=>{});
   assert.equal(edits.length,2);
+  for(const edit of edits) {
+    assert.match(edit.get('prompt'), /proporções reais do rosto/);
+    assert.match(edit.get('prompt'), /sem aumentar olhos ou cabeça/);
+    assert.doesNotMatch(edit.get('prompt'), /olhos expressivos um pouco maiores/);
+  }
   const cover=edits[0].getAll('image[]');
   assert.equal(cover.length,3);
   assert.equal(cover[2].type,'image/jpeg');
   assert.ok(cover[2].size>cover[0].size);
-  assert.ok(edits[0].get('prompt').includes('3: '+guide));
+  assert.ok(edits[0].get('prompt').includes('3: guia de animação 3D'));
   assert.match(edits[1].get('prompt'),/referência de continuidade da capa/);
-  assert.doesNotMatch(edits[1].get('prompt'),/guia de animação 3D|guia de ilustração digital/);
+  assert.doesNotMatch(edits[1].get('prompt'),/guia de animação 3D/);
   assert.equal(edits[1].getAll('image[]').length,3);
   for (const review of reviews) {
-    assert.ok(review.instructions.includes(reviewHint));
+    assert.match(review.instructions,/anatomia facial natural/);
+    assert.doesNotMatch(review.instructions,/Aceite olhos e feições de desenho/);
     assert.equal(review.input[0].content.filter(item=>item.type==='input_image').length,3);
   }
 });

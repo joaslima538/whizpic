@@ -289,7 +289,7 @@ function Results({ results, photo, busy, retry, checkout, style, select }) {
         ))}
       </div>
       <p className="photoStatus" role="status">
-        {ready} de 3 prévias prontas.{" "}
+        {ready} de {ids.length} prévias prontas.{" "}
         {busy
           ? "Mantenha a página aberta."
           : "Baixe suas favoritas antes de fechar."}
@@ -419,7 +419,7 @@ export default function PhotoPreview({
           {cropping
             ? "Ajuste o enquadramento"
             : results
-              ? "Uma foto, três estilos"
+              ? "Uma foto, dois estilos"
               : "Vamos criar as prévias?"}
         </h2>
         {cropping ? (
@@ -481,7 +481,7 @@ export default function PhotoPreview({
                   <span>
                     Sou responsável pela criança ou tenho autorização do
                     responsável. Autorizo o envio da foto à OpenAI para criar as
-                    três prévias.
+                    duas prévias.
                   </span>
                 </label>
               </>
@@ -496,7 +496,7 @@ export default function PhotoPreview({
                 className="primary"
               >
                 <Sparkles size={19} />
-                Gerar 3 prévias
+                Gerar {ids.length} prévias
               </button>
             )}
           </>

@@ -153,7 +153,7 @@ export function StyleGallery({ active, select, open, pick }) {
     <section id="estilos" className="styleShow" aria-labelledby="stylesHeading">
       <div className="wrap">
         <h2 id="stylesHeading">
-          Uma aventura, <em>três estilos!</em>
+          Uma aventura, <em>dois estilos!</em>
           <svg aria-hidden="true" viewBox="0 0 76 66" fill="none">
             <path
               d="M3 58Q55 45 58 23Q58 3 37 31Q21 56 67 46"
@@ -184,7 +184,7 @@ export function StyleGallery({ active, select, open, pick }) {
           ))}
         </div>
         <div
-          className="styleTrio"
+          className="stylePair"
           role="group"
           aria-label={scene.alt + ". Escolha o estilo do livro"}
         >
@@ -220,7 +220,7 @@ export function StyleGallery({ active, select, open, pick }) {
         <p className="editionHint" aria-live="polite">
           {chosen.description}.
         </p>
-        <div className="trioActions">
+        <div className="galleryActions">
           <button className="primary" onClick={pick}>
             <Camera size={20} /> Usar minha foto
           </button>
@@ -271,15 +271,9 @@ export function PortraitDemo({ pick, active, select }) {
             <br />O universo é <em>novo.</em>
           </h2>
           <p>
-            {
-              {
-                realista:
-                  "No Realismo, o rosto mantém os traços da foto. O traje, o corpo e o universo ao redor ganham vida em desenho.",
-                "3d": "No 3D, repare no brilho dos olhos, na luz entre os fios de cabelo e no espacinho entre os dentes quando ela sorri.",
-                digital:
-                  "Na Ilustração digital, o lápis desenha cada mecha e as pinceladas de guache dão cor ao sorriso, ao traje e às estrelas.",
-              }[active]
-            }
+            {active === "3d"
+              ? "No 3D, repare no formato dos olhos e no espacinho entre os dentes. A luz das estrelas ilumina o rosto e os fios de cabelo."
+              : "No Realismo, o rosto mantém os traços da foto. O traje, o corpo e o universo ao redor ganham vida em desenho."}
           </p>
           <div
             className="compareStyles"
