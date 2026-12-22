@@ -162,11 +162,10 @@ export const paths = [
 ];
 
 export const sampleBook = {
-  title: "Miguel e o dragão das nuvens",
   story: [
-    "Toda vez que Miguel abria seu livro, uma nuvem escapava das páginas. Naquela noite, veio também um dragão chamado Pingo.",
-    "“Tem uma estrela chorando lá em cima!” Miguel subiu nas costas de Pingo. No alto, encontrou uma luzinha tremendo de frio. “Eu caí do céu e esqueci como voltar.”",
-    "Os dois voaram até a torre mais alta do reino. “Eu tenho um pouco de medo”, confessou a estrela. “Pode levar minha coragem emprestada”, disse Miguel.",
-    "Um, dois, três e… lá foi ela! A estrela desenhou uma curva dourada no céu. Até hoje, quando abre o livro, Miguel encontra um pouquinho de luz entre as páginas.",
+    "Toda vez que @ abria seu livro, uma nuvem escapava das páginas. Naquela noite, veio também um dragão chamado Pingo.",
+    "“Tem uma estrela chorando lá em cima!” @ subiu nas costas de Pingo. No alto, encontrou uma luzinha tremendo de frio. “Eu caí do céu e esqueci como voltar.”",
+    "Os dois voaram até a torre mais alta do reino. “Eu tenho um pouco de medo”, confessou a estrela. “Pode levar minha coragem emprestada”, disse @.",
+    "Um, dois, três e… lá foi ela! A estrela desenhou uma curva dourada no céu. Até hoje, quando abre o livro, @ encontra um pouquinho de luz entre as páginas.",
   ],
 };

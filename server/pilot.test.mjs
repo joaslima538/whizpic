@@ -334,6 +334,6 @@ test('prévias exigem autorização, respeitam cotas e ficam isoladas por sessã
     assert.deepEqual(calls.slice(0,2),['realista','3d']);
   }finally{
     await new Promise(resolve=>server.close(resolve));
-    await rm(directory,{recursive:true,force:true});
+    await rm(directory,{recursive:true,force:true,maxRetries:3});
   }
 });

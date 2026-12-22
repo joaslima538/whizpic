@@ -24,6 +24,9 @@ import { platformAPI } from "../assets/piloto/studio.js";
 import "@fontsource-variable/nunito";
 import "@fontsource/fredoka-one/latin-400.css";
 import "./style.css";
+import { GiftDemo, Bedtime } from "./Gift";
+import Checkout from "./Checkout";
+import "./gift.css";
 
 const categories = ["Todas", ...new Set(books.map((b) => b.category))];
 const steps = [
@@ -56,6 +59,10 @@ const faq = [
   [
     "Preciso pagar para ver o livro?",
     "Você pode criar, ler e salvar os oito livros digitais de graça e sem cadastro. Não oferecemos impressão ou entrega de livros físicos.",
+  ],
+  [
+    "Como funciona a simulação do pedido?",
+    "Personalize a capa com um nome, uma ilustração da coleção ou uma prévia gerada com sua foto. Escreva uma dedicatória e teste quantidades, frete e formas de pagamento. Os preços são ilustrativos. O checkout não pede dados bancários ou endereço, não faz cobranças e não envia pedidos.",
   ],
   [
     "Onde ficam as fotos e os livros?",
@@ -201,6 +208,10 @@ function Hero({ open, pick }) {
               Ver exemplo
             </button>
           </div>
+          <a className="giftLink" href="#presente">
+            <BookHeart size={18} /> Testar com um nome, sem foto{" "}
+            <ChevronRight size={16} />
+          </a>
         </div>
         <StyleScene />
       </div>
@@ -379,8 +390,15 @@ function App() {
   function pick() {
     input.current.click();
   }
-  function open(screen, id = 0) {
-    setView({ screen, id });
+  const [order, checkout] = useState(null);
+  useEffect(() => {
+    if (window.location.hash === "#presente")
+      document
+        .getElementById("presente")
+        .scrollIntoView({ behavior: "instant" });
+  }, []);
+  function open(screen, id = 0, sampleName) {
+    setView({ screen, id, sampleName });
   }
   return (
     <div id="inicio">
@@ -401,6 +419,7 @@ function App() {
         />
         <Hero open={open} pick={pick} />
         <Collection {...{ open, category, filter }} />
+        <GiftDemo open={open} checkout={checkout} />
         <PortraitDemo pick={pick} />
         <section className="how" id="como">
           <div className="wrap">
@@ -428,6 +447,15 @@ function App() {
               <Sparkles />
               Começar minha história
             </a>
+            <a
+              className="watchDemo"
+              href="/simulacao.mp4"
+              target="_blank"
+              rel="noopener"
+            >
+              <Play size={16} fill="currentColor" /> Assistir à simulação do
+              pedido
+            </a>
           </div>
         </section>
         <StudioCollection />
@@ -443,6 +471,7 @@ function App() {
             </details>
           ))}
         </section>
+        <Bedtime />
       </main>
       <footer>
         <div className="wrap">
@@ -461,14 +490,18 @@ function App() {
       </footer>
       {view?.screen === "photo" ? (
         <PhotoPreview
+          checkout={checkout}
           file={view.file}
           key={view.key}
           pick={pick}
           close={() => setView(null)}
         />
       ) : (
-        view && <Studio {...view} close={() => setView(null)} />
+        view && (
+          <Studio checkout={checkout} {...view} close={() => setView(null)} />
+        )
       )}
+      {order && <Checkout order={order} close={() => checkout(null)} />}
     </div>
   );
 }

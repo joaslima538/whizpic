@@ -12,7 +12,7 @@ const types = {
   '.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8',
   '.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json',
   '.svg':'image/svg+xml','.woff':'font/woff','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.woff2':'font/woff2','.pdf':'application/pdf',
-  '.txt':'text/plain; charset=utf-8'
+  '.txt':'text/plain; charset=utf-8','.mp4':'video/mp4'
 };
 const lifetime = 20 * 60 * 1000;
 
@@ -255,11 +255,28 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       const content = await stat(file).catch(()=>null);
       const type = types[extname(file)];
       if (!content?.isFile() || !type) return json(res,404,{error:'Arquivo não encontrado.'});
-      res.writeHead(200,{'Content-Type':type,'Content-Length':content.size,
+      // Mobile video players use byte ranges to start and seek in the walkthrough.
+      const headers = {};
+      let range;
+      if (type === 'video/mp4') {
+        headers['Accept-Ranges'] = 'bytes';
+        const match = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+        if (match && req.method === 'GET') {
+          const start = Number(match[1]);
+          const end = match[2] ? Math.min(Number(match[2]), content.size-1) : content.size-1;
+          if (start > end) {
+            res.writeHead(416,{'Content-Range':'bytes */'+content.size});
+            return res.end();
+          }
+          range = {start,end};
+          headers['Content-Range'] = 'bytes '+start+'-'+end+'/'+content.size;
+        }
+      }
+      res.writeHead(range ? 206 : 200,{...headers,'Content-Type':type,'Content-Length':range ? range.end-range.start+1 : content.size,
         'Cache-Control':extname(file) === '.html' || file.endsWith('/sw.js') ? 'no-cache' : 'public, max-age=600',
         'X-Content-Type-Options':'nosniff'});
       if (req.method === 'HEAD') return res.end();
-      const stream = createReadStream(file);
+      const stream = createReadStream(file,range);
       stream.on('error',()=>res.destroy());
       res.on('close',()=>stream.destroy());
       stream.pipe(res);

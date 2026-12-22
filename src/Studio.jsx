@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { set, del, values } from "idb-keyval";
 import {
+  Gift,
   X,
   ChevronLeft,
   ChevronRight,
@@ -16,15 +17,10 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { preferredStyle, showcaseStyles } from "../assets/piloto/styles";
+import { sampleMessage, defaultMessage, dragonTitle } from "./Gift";
 import { books, personalize, paths, sampleBook } from "./books";
 
 const blank = { path: 0, name: "", age: "5", photo: "", message: "" };
-const sample = {
-  ...blank,
-  name: "Miguel",
-  message:
-    "Para o meu pequeno explorador. Que a sua curiosidade sempre te leve além das estrelas! Com amor, mamãe.",
-};
 const steps = ["choose", "child", "message"];
 
 async function portrait(file) {
@@ -72,10 +68,7 @@ function Spread({ data, index, book }) {
               <img className="portrait" src={data.photo} alt="Retrato" />
             )}
             <h3>Para {data.name}</h3>
-            <p>
-              {data.message ||
-                "Que você nunca perca a alegria de imaginar novos mundos. Esta aventura é sua!"}
-            </p>
+            <p>{data.message || defaultMessage}</p>
           </>
         ) : (
           <>
@@ -90,12 +83,23 @@ function Spread({ data, index, book }) {
   );
 }
 
-export default function Studio({ screen, id, close }) {
+export default function Studio({
+  screen,
+  id,
+  close,
+  checkout,
+  sampleName = "Miguel",
+}) {
   const [view, setView] = useState(screen === "sample" ? "read" : screen);
   const example = screen === "sample";
   const [data, update] = useState(() =>
     example
-      ? { ...sample, sampleStyle: preferredStyle(showcaseStyles) }
+      ? {
+          ...blank,
+          name: sampleName,
+          message: sampleMessage,
+          sampleStyle: preferredStyle(showcaseStyles),
+        }
       : { ...blank, id },
   );
   const [index, page] = useState(0);
@@ -115,7 +119,9 @@ export default function Studio({ screen, id, close }) {
       page(Math.max(0, Math.min(2, index - Math.sign(dx))));
     touch.current = null;
   }
-  const book = example ? sampleBook : books[data.id];
+  const book = example
+    ? { ...sampleBook, title: dragonTitle(data.name) }
+    : books[data.id];
   const step = steps.indexOf(view);
   const edit = (patch) => {
     update({ ...data, ...patch });
@@ -460,6 +466,31 @@ export default function Studio({ screen, id, close }) {
                   </button>
                 </>
               )}
+              <button
+                className="simulate"
+                onClick={() =>
+                  checkout({
+                    name: data.name,
+                    message: data.message,
+                    ...(example
+                      ? {
+                          style: showcaseStyles.find(
+                            (s) => s.id === data.sampleStyle,
+                          ).label,
+                        }
+                      : {
+                          title: book.title,
+                          cover: book.cover,
+                          photo: data.photo,
+                          age: data.age,
+                          ending: paths[book.id].choices[data.path],
+                        }),
+                  })
+                }
+              >
+                <Gift size={18} />
+                Simular pedido
+              </button>
             </div>
           </>
         )}

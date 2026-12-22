@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Camera,
+  Gift,
   Crop,
   Download,
   LoaderCircle,
@@ -220,7 +221,7 @@ async function generate(photo, styles, consent, signal, onResult) {
   }
 }
 
-function Results({ results, photo, busy, retry }) {
+function Results({ results, photo, busy, retry, checkout }) {
   const [style, select] = useState("realista");
   const [original, compare] = useState(false);
   const current = results[style];
@@ -290,20 +291,35 @@ function Results({ results, photo, busy, retry }) {
           : "Baixe suas favoritas antes de fechar."}
       </p>
       {current?.image && !original && (
-        <a
-          className="primary"
-          download={"whizpic-" + style + ".jpg"}
-          href={current.image}
-        >
-          <Download size={19} />
-          Baixar {label}
-        </a>
+        <div className="portraitActions">
+          <a
+            className="primary"
+            download={"whizpic-" + style + ".jpg"}
+            href={current.image}
+          >
+            <Download size={19} />
+            Baixar {label}
+          </a>
+          <button
+            className="simulate"
+            onClick={() =>
+              checkout({
+                cover: current.image,
+                style: label,
+                title: "O dragão das nuvens",
+              })
+            }
+          >
+            <Gift size={18} />
+            Simular pedido
+          </button>
+        </div>
       )}
     </>
   );
 }
 
-export default function PhotoPreview({ file, close, pick }) {
+export default function PhotoPreview({ file, close, pick, checkout }) {
   const dialog = useRef();
   const request = useRef();
   const [photo, setPhoto] = useState("");
@@ -408,6 +424,7 @@ export default function PhotoPreview({ file, close, pick }) {
           />
         ) : results ? (
           <Results
+            checkout={checkout}
             photo={photo}
             results={results}
             busy={busy}

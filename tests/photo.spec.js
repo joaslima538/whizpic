@@ -18,7 +18,7 @@ async function visit(page, request) {
   return async () => {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
-    await rm(dataDirectory, { recursive: true, force: true });
+    await rm(dataDirectory, { recursive: true, force: true, maxRetries: 3 });
   };
 }
 
@@ -102,6 +102,28 @@ test("Foto na página inicial, três estilos, comparar e baixar", async ({
         "whizpic-" + label.toLowerCase() + ".jpg",
       );
     }
+    await dialog.getByRole("button", { name: "3D", exact: true }).click();
+    const selectedImage = await dialog
+      .getByAltText("Prévia 3D")
+      .getAttribute("src");
+    await dialog.getByText("Simular pedido").click();
+    const checkout = page.locator(".checkout");
+    await expect(checkout.locator(".jacket img")).toHaveAttribute(
+      "src",
+      selectedImage,
+    );
+    await expect(checkout.locator(".orderPreview")).toContainText("3D");
+    await checkout.getByLabel("Nome da criança").fill("Tomás");
+    await checkout.getByText("Ir para o checkout").click();
+    await expect(checkout.locator(".letter")).toContainText("Para Tomás");
+    await checkout.getByText("Confirmar simulação").click();
+    await expect(checkout.locator(".jacketTitle")).toContainText("Tomás");
+    await checkout.getByText("Voltar à prévia").click();
+    await expect(dialog.getByAltText("Prévia 3D")).toHaveAttribute(
+      "src",
+      selectedImage,
+    );
+    expect(uploads).toHaveLength(1);
     await dialog.getByText("Ver foto").click();
     await expect(dialog.getByAltText("Foto original")).toBeVisible();
     await dialog.getByText("Apagar e fechar").click();

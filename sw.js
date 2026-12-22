@@ -1,4 +1,4 @@
-const CACHE = 'whizpic-studio-17';
+const CACHE = 'whizpic-studio-18';
 const files = [
   ...(self.clientFiles || []),
   './assets/piloto/styles.js','./assets/piloto/face-realista.webp','./assets/piloto/face-3d.webp','./assets/piloto/face-cartoon.webp',
@@ -18,5 +18,10 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
-  event.respondWith(fetch(request).catch(() => caches.match(request.mode === 'navigate' ? './index.html' : request)));
+  if (request.headers.has('range')) return;
+  const fallback = () => caches.match(request.mode === 'navigate' ? './index.html' : request);
+  event.respondWith(fetch(request).then(async response => {
+    if (![502, 503, 504].includes(response.status)) return response;
+    return (await fallback()) || response;
+  }, async () => (await fallback()) || Response.error()));
 });
