@@ -1,19 +1,9 @@
 import React, { useState, useRef, useLayoutEffect } from "react";
 import { BookOpen, Check, Star } from "lucide-react";
 import Storybook from "./Storybook";
-import { books } from "./books";
+import { books, cast, storyArt } from "./books";
 
-const cast = ["Lia", "Theo", "Clara", "Davi"].map((name, id) => ({
-  id,
-  name,
-  portrait: "/cast/face-" + id + ".webp",
-}));
-
-const stories = [books[0], books[1], books[2], books[3]];
-
-function storyArt(child, book, page = 0) {
-  return `/cast/${child.id}-${book.id}-${page}.webp`;
-}
+const stories = books.slice(0, 4);
 
 function FacePicker({ child, choose }) {
   return (
@@ -63,11 +53,20 @@ function Cover({ child, book, flying = false }) {
   );
 }
 
-export default function Adventures({ checkout }) {
-  const [child, choose] = useState(cast[0]);
+export function useStoryShelf({
+  checkout,
+  child,
+  choose,
+  personalize,
+  category,
+}) {
   const [selected, select] = useState(null);
 
   const source = useRef(null);
+  useLayoutEffect(() => {
+    source.current = null;
+    select(null);
+  }, [category]);
   useLayoutEffect(() => {
     if (!selected && source.current) {
       const button = source.current.closest("button");
@@ -75,6 +74,58 @@ export default function Adventures({ checkout }) {
       button.scrollIntoView({ block: "nearest" });
     }
   }, [selected]);
+
+  const protagonist = child || selected?.hero;
+  function openBook(event, book) {
+    source.current = event.currentTarget.querySelector(".storyJacket");
+    select(book);
+  }
+  const reader = selected && (
+    <Storybook
+      book={selected}
+      child={protagonist}
+      source={source.current}
+      pictures={[0, 1, 2].map((i) => storyArt(protagonist, selected, i))}
+      cover={<Cover book={selected} child={protagonist} flying />}
+      picker={choose && <FacePicker child={child} choose={choose} />}
+      checkout={checkout}
+      personalizeBook={personalize && (() => personalize(selected))}
+      close={() => select(null)}
+    />
+  );
+  return { selected, openBook, reader };
+}
+
+export function BookButton({
+  book,
+  child = book.hero,
+  selected,
+  openBook,
+  className = "storyChoice",
+}) {
+  return (
+    <button
+      type="button"
+      data-world={book.id}
+      aria-expanded={book === selected}
+      className={className}
+      onClick={(event) => openBook(event, book)}
+    >
+      <Cover child={child} book={book} />
+      <span className="leafThrough">
+        <BookOpen size={18} aria-hidden="true" /> Folhear
+      </span>
+    </button>
+  );
+}
+
+export default function Adventures({ checkout }) {
+  const [child, choose] = useState(cast[0]);
+  const { selected, openBook, reader } = useStoryShelf({
+    checkout,
+    child,
+    choose,
+  });
   return (
     <section
       id="aventuras"
@@ -119,39 +170,18 @@ export default function Adventures({ checkout }) {
           </span>
           <div className="adventureShelf">
             {stories.map((book) => (
-              <button
-                type="button"
+              <BookButton
                 key={book.id}
-                data-world={book.id}
-                aria-expanded={book === selected}
-                className="storyChoice"
-                onClick={(event) => {
-                  source.current =
-                    event.currentTarget.querySelector(".storyJacket");
-                  select(book);
-                }}
-              >
-                <Cover child={child} book={book} />
-                <span className="leafThrough">
-                  <BookOpen size={18} aria-hidden="true" /> Folhear
-                </span>
-              </button>
+                book={book}
+                child={child}
+                selected={selected}
+                openBook={openBook}
+              />
             ))}
           </div>
         </div>
       </div>
-      {selected && (
-        <Storybook
-          book={selected}
-          child={child}
-          source={source.current}
-          pictures={[0, 1, 2].map((i) => storyArt(child, selected, i))}
-          cover={<Cover book={selected} child={child} flying />}
-          picker={<FacePicker child={child} choose={choose} />}
-          checkout={checkout}
-          close={() => select(null)}
-        />
-      )}
+      {reader}
     </section>
   );
 }

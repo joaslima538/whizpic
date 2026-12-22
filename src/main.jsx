@@ -26,7 +26,7 @@ import {
 } from "./Showcase";
 import { books } from "./books";
 import Studio from "./Studio";
-import Adventures from "./Adventures";
+import Adventures, { BookButton, useStoryShelf } from "./Adventures";
 import { platformAPI } from "../assets/piloto/studio.js";
 import "@fontsource-variable/nunito";
 import "@fontsource/fredoka-one/latin-400.css";
@@ -246,10 +246,19 @@ function Hero({ open, pick, style }) {
     </section>
   );
 }
-function Collection({ open, category, filter }) {
+// Start with the titles that are not in the four-book face selector.
+const collectionBooks = [...books.slice(4), ...books.slice(0, 4)];
+
+function Collection({ open, category, filter, checkout }) {
+  const personalize = (book) => open("child", book.id);
+  const {
+    selected: reading,
+    openBook,
+    reader,
+  } = useStoryShelf({ checkout, personalize, category });
   const [all, setAll] = useState(false);
   const list = useRef();
-  const selected = books.filter(
+  const selected = collectionBooks.filter(
     (b) => category === "Todas" || category === b.category,
   );
   function move(dir) {
@@ -267,73 +276,88 @@ function Collection({ open, category, filter }) {
     });
   }
   return (
-    <section className="wrap collection" id="colecoes">
-      <div className="sectionhead">
-        <h2>
-          {category === "Todas" ? "Nossas coleções" : category}
-          <Rays />
-        </h2>
-        <div className="controls">
-          <button
-            className="text"
-            onClick={() => {
-              if (category !== "Todas") {
-                filter("Todas");
-                setAll(true);
-              } else setAll(!all);
-            }}
-          >
-            {all && category === "Todas" ? "Ver menos" : "Ver todas"}
-            <ArrowRight size={17} />
-          </button>
-          {!all && category === "Todas" && (
-            <>
-              <button
-                className="round"
-                aria-label="Anterior"
-                onClick={() => move(-1)}
-              >
-                <ChevronLeft />
-              </button>
-              <button
-                className="round"
-                aria-label="Próxima"
-                onClick={() => move(1)}
-              >
-                <ChevronRight />
-              </button>
-            </>
-          )}
+    <section
+      id="colecoes"
+      className={"adventures collectionStage" + (reading ? " isReading" : "")}
+      aria-labelledby={reading ? "collectionStoryHeading" : "collectionHeading"}
+    >
+      <div className="wrap collection" inert={!!reading}>
+        <div className="sectionhead">
+          <h2 id="collectionHeading">
+            {category === "Todas" ? "Nossas coleções" : category}
+            <Rays />
+          </h2>
+          <div className="controls">
+            <button
+              className="text"
+              onClick={() => {
+                if (category !== "Todas") {
+                  filter("Todas");
+                  setAll(true);
+                } else setAll(!all);
+              }}
+            >
+              {all && category === "Todas" ? "Ver menos" : "Ver todas"}
+              <ArrowRight size={17} />
+            </button>
+            {!all && category === "Todas" && (
+              <>
+                <button
+                  className="round"
+                  aria-label="Anterior"
+                  onClick={() => move(-1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <button
+                  className="round"
+                  aria-label="Próxima"
+                  onClick={() => move(1)}
+                >
+                  <ChevronRight />
+                </button>
+              </>
+            )}
+          </div>
         </div>
+        <p className="shelfIntro">
+          Toque na capa para folhear ou personalize com o nome e a idade da
+          criança.
+        </p>
+        <div
+          key={category}
+          ref={list}
+          className={"shelf " + (all || category !== "Todas" ? "expanded" : "")}
+        >
+          {selected.map((b) => (
+            <article className="book" key={b.id}>
+              <BookButton
+                className="collectionChoice"
+                book={b}
+                selected={reading}
+                openBook={openBook}
+              />
+              <span className="bookDetails">
+                {b.category} · {b.age}
+              </span>
+              <button
+                type="button"
+                className="personalizeBook"
+                aria-label={"Personalizar " + b.title}
+                onClick={() => personalize(b)}
+              >
+                <Sparkles size={16} />
+                Personalizar
+              </button>
+            </article>
+          ))}
+        </div>
+        <button className="primary quick" onClick={() => open("choose")}>
+          <Sparkles size={18} />
+          Criar prévia grátis
+        </button>
       </div>
-      <p className="shelfIntro">
-        Escolha uma capa para criar uma prévia com nome e idade.
-      </p>
-      <div
-        key={category}
-        ref={list}
-        className={"shelf " + (all || category !== "Todas" ? "expanded" : "")}
-      >
-        {selected.map((b) => (
-          <button
-            key={b.id}
-            className="book"
-            onClick={() => open("child", b.id)}
-          >
-            <span className="cover">
-              <img loading={b.id > 3 ? "lazy" : "eager"} alt="" src={b.cover} />
-            </span>
-            <strong>{b.title}</strong>
-            <span>
-              {b.category} · {b.age}
-            </span>
-          </button>
-        ))}
-      </div>
-      <button className="primary quick" onClick={() => open("choose")}>
-        <Sparkles size={18} />
-        Criar prévia grátis
-      </button>
+      {reader}
     </section>
   );
 }
@@ -412,9 +436,14 @@ function App() {
   useEffect(() => {
     const section = window.location.hash.slice(1);
     if (
-      ["presente", "cinema", "realismo", "estilos", "aventuras"].includes(
-        section,
-      )
+      [
+        "presente",
+        "cinema",
+        "realismo",
+        "estilos",
+        "aventuras",
+        "colecoes",
+      ].includes(section)
     )
       document.getElementById(section).scrollIntoView({ behavior: "instant" });
   }, []);
@@ -441,7 +470,7 @@ function App() {
         <Hero open={open} pick={pick} style={style} />
         <Adventures checkout={checkout} />
         <StyleGallery {...style} open={open} pick={pick} />
-        <Collection {...{ open, category, filter }} />
+        <Collection {...{ open, category, filter, checkout }} />
         <GiftDemo open={open} checkout={checkout} active={style.active} />
         <PortraitDemo pick={pick} {...style} />
         <Cinema select={style.select} />

@@ -75,7 +75,9 @@ test("Ler exemplo e filtrar coleções", async ({ page }) => {
 test("Todas as histórias e imagens", async ({ page }) => {
   await page.getByText("Ver todas").click();
   for (const book of books) {
-    await page.locator(".book").nth(book.id).click();
+    await page
+      .getByRole("button", { name: "Personalizar " + book.title, exact: true })
+      .click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox").fill("Lia");
     await dialog.getByText("Continuar").click();
@@ -95,6 +97,12 @@ test("Todas as histórias e imagens", async ({ page }) => {
     }
     await page.keyboard.press("ArrowLeft");
     await dialog.getByText(paths[book.id].choices[1], { exact: true }).click();
+    const alternate = dialog.locator(".current .spread > img");
+    await expect(alternate).toHaveAttribute(
+      "src",
+      `/cast/${book.hero.id}-${book.id}-3.webp`,
+    );
+    await alternate.evaluate((img) => img.decode());
     await expect(dialog.locator(".current")).toContainText(
       paths[book.id].ending[0].replaceAll("@", "Lia"),
     );
@@ -117,5 +125,56 @@ test("Layout responsivo", async ({ page }) => {
       expect(button.x + button.width, String(width)).toBeLessThan(
         world.x + world.width * 0.1,
       );
+  }
+});
+
+test("Cada personagem protagoniza dois livros e permanece nas cenas da coleção", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  await page.getByText("Ver todas").click();
+  const gallery = page.locator("#colecoes");
+  const reader = gallery.locator(".adventureReader");
+  const covers = gallery.locator(".collectionChoice");
+  await expect(covers).toHaveCount(8);
+  const characters = ["Lia", "Theo", "Clara", "Davi"];
+  const leads = [0, 1, 2, 3, 2, 3, 1, 0];
+  for (const book of books) {
+    const hero = leads[book.id];
+    const name = characters[hero];
+    const button = covers.filter({ hasText: book.title });
+    await expect(button).toContainText(name + " em");
+    await button.click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+    await expect(reader.locator("h2")).toHaveText(book.title);
+    await expect(reader).toHaveAttribute("data-world", String(book.id));
+    for (let i = 0; i < 3; i++) {
+      if (i) await reader.getByLabel("Próxima página").click();
+      const image = reader.locator(".pageArt:visible");
+      await expect(image).toHaveAttribute(
+        "src",
+        `/cast/${hero}-${book.id}-${i}.webp`,
+      );
+      await image.evaluate((el) => el.decode());
+      await expect(reader.locator(".current")).toContainText(name);
+    }
+    if (book.id === 7) {
+      await reader.getByRole("button", { name: "Personalizar" }).click();
+      await expect(page.locator("dialog .picked strong")).toHaveText(
+        book.title,
+      );
+      await page.keyboard.press("Escape");
+      await reader.getByText("Simular pedido").click();
+      await expect(page.locator("dialog.checkout .jacket img")).toHaveAttribute(
+        "src",
+        book.cover,
+      );
+      await expect(
+        page.locator("dialog.checkout").getByLabel("Nome da criança"),
+      ).toHaveValue(name);
+      await page.keyboard.press("Escape");
+    }
+    await reader.getByRole("button", { name: "Livros", exact: true }).click();
+    await expect(button).toBeFocused();
   }
 });

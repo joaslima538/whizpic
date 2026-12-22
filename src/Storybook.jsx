@@ -8,13 +8,17 @@ import {
   Leaf,
   Rocket,
   Shell,
+  Footprints,
+  Zap,
+  Moon,
+  Trees,
   Sparkles,
 } from "lucide-react";
 import { personalize } from "./books";
 import { defaultMessage } from "./Gift";
 
 const chapters = ["Dedicatória", "Parte 1", "Parte 2"];
-const icons = [Rocket, Leaf, Crown, Shell];
+const icons = [Rocket, Leaf, Crown, Shell, Footprints, Zap, Moon, Trees];
 
 // The front of a leaf carries the text. Its reverse becomes the next illustration.
 function animateBook(root, source, phase, backward) {
@@ -95,6 +99,7 @@ export default function Storybook({
   pictures,
   cover,
   picker,
+  personalizeBook,
   source,
   close,
   checkout,
@@ -254,10 +259,17 @@ export default function Storybook({
           <button type="button" onClick={shut} className="shelfReturn">
             <ArrowLeft size={18} /> Livros
           </button>
-          <h2 tabIndex={-1} id="storyHeading">
+          <h2
+            tabIndex={-1}
+            id={personalizeBook ? "collectionStoryHeading" : "storyHeading"}
+          >
             {book.title}
           </h2>
-          {picker}
+          {picker || (
+            <div className="bookByline">
+              <img src={child.portrait} alt="" /> Uma aventura de {child.name}
+            </div>
+          )}
         </div>
         <div
           className="binding"
@@ -310,10 +322,21 @@ export default function Storybook({
             </button>
           </div>
           <div className="readerActions">
-            <a href="#/create" className="primary">
-              <Sparkles size={18} />
-              Criar meu livro
-            </a>
+            {personalizeBook ? (
+              <button
+                type="button"
+                className="primary"
+                onClick={personalizeBook}
+              >
+                <Sparkles size={18} />
+                Personalizar
+              </button>
+            ) : (
+              <a href="#/create" className="primary">
+                <Sparkles size={18} />
+                Criar meu livro
+              </a>
+            )}
             <button
               type="button"
               className="simulate"

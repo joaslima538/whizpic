@@ -81,7 +81,7 @@ for (const width of [320, 1366]) {
   );
 }
 
-test("Os quatro retratos e as 48 imagens das aventuras carregam offline", async ({
+test("Os rostos, cenários e ilustrações das duas estantes carregam offline", async ({
   page,
   context,
 }) => {
@@ -90,14 +90,19 @@ test("Os quatro retratos e as 48 imagens das aventuras carregam offline", async 
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   await context.setOffline(true);
   await page.reload();
-  await page.evaluate(async () => {
-    const files = [];
-    for (let child = 0; child < 4; child++) {
-      files.push("face-" + child, "world-" + child);
-      for (let book = 0; book < 4; book++)
-        for (let part = 0; part < 3; part++)
-          files.push([child, book, part].join("-"));
-    }
+  const files = [];
+  for (let child = 0; child < 4; child++) {
+    files.push("face-" + child);
+    for (let book = 0; book < 4; book++)
+      for (let part = 0; part < 3; part++)
+        files.push([child, book, part].join("-"));
+  }
+  for (const book of books) {
+    files.push("world-" + book.id);
+    for (let part = book.id < 4 ? 3 : 0; part < 4; part++)
+      files.push([book.hero.id, book.id, part].join("-"));
+  }
+  await page.evaluate(async (files) => {
     await Promise.all(
       files.map(async (file) => {
         const img = new Image();
@@ -105,7 +110,7 @@ test("Os quatro retratos e as 48 imagens das aventuras carregam offline", async 
         await img.decode();
       }),
     );
-  });
+  }, files);
 });
 
 test("A capa sai da estante, abre na lombada e retorna ao livro escolhido", async ({
@@ -152,7 +157,7 @@ test.describe("Leitura tátil na estante", () => {
     await page.goto("/#aventuras");
     await page.locator(".storyChoice").last().tap();
     const reader = page.locator(".adventureReader");
-    await expect(reader.locator(".shelfReturn")).toBeInViewport({ratio:1});
+    await expect(reader.locator(".shelfReturn")).toBeInViewport({ ratio: 1 });
     const client = await page.context().newCDPSession(page);
     const box = await reader.locator(".binding").boundingBox();
     for (const forward of [true, false]) {
@@ -178,4 +183,41 @@ test.describe("Leitura tátil na estante", () => {
     await reader.locator(".shelfReturn").tap();
     await expect(page.locator(".storyChoice").last()).toBeInViewport();
   });
+});
+
+test("A capa da coleção abre no celular e volta à mesma posição do carrossel", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/#colecoes");
+  const collection = page.locator("#colecoes");
+  const shelf = collection.locator(".shelf");
+  const cover = collection.locator('.collectionChoice[data-world="3"]');
+  await shelf.evaluate((node) =>
+    node.scrollTo({ left: node.scrollWidth, behavior: "instant" }),
+  );
+  await expect(cover).toBeInViewport();
+  await page.evaluate(() => document.fonts.ready);
+  const before = await shelf.evaluate((node) => node.scrollLeft);
+  await cover.click();
+  const reader = collection.locator(".adventureReader");
+  await expect(reader.locator(".movingSheet .storyJacket img")).toHaveAttribute(
+    "src",
+    "/cast/3-3-0.webp",
+  );
+  await expect(reader).toHaveAttribute("data-phase", "read");
+  await expect(reader.getByRole("heading", { level: 2 })).toHaveText(
+    "No Fundo do Mar",
+  );
+  await expect(reader.getByRole("heading", { level: 2 })).toBeInViewport();
+  await expect(reader.locator(".bookByline")).toContainText("Davi");
+  await reader.locator(".shelfReturn").click();
+  await expect(reader).toHaveCount(0);
+  await expect(cover).toBeFocused();
+  await expect(cover).toBeInViewport();
+  expect(await shelf.evaluate((node) => node.scrollLeft)).toBeCloseTo(
+    before,
+    0,
+  );
 });

@@ -361,61 +361,42 @@ h1 span svg {
   grid-template-columns: repeat(4, 1fr);
   grid-auto-flow: row;
 }
-.book,
 .options button {
   flex-direction: column;
   align-items: stretch;
-  text-align: left;
-  scroll-snap-align: start;
-  gap: 2px;
   justify-content: start;
 }
-.cover {
-  display: block;
-  position: relative;
-  transition: transform 0.25s;
-  box-shadow:
-    0 2px #fff,
-    0 4px #dfd9de,
-    0 6px #eee9ee,
-    0 10px 14px -5px #27154c44;
-  border-radius: 10px 19px 19px 10px;
-}
-.cover:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(
-    90deg,
-    #0003,
-    #fff4 2%,
-    #fff1 3.7%,
-    #0002 5%,
-    transparent 7%
-  );
-  border-radius: inherit;
-  box-shadow: inset 0 -2px 3px #0003;
-}
-.cover img,
 .options img {
   width: 100%;
   aspect-ratio: 1;
   display: block;
-  border-radius: inherit;
 }
-.book:hover .cover,
 .options button:hover {
   transform: translateY(-6px);
 }
-.book strong {
-  font-size: 21px;
-  font-weight: 900;
-  margin-top: 16px;
+.book {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  align-items: center;
+  scroll-snap-align: start;
+  text-align: center;
 }
-.book > span:last-child {
+.bookDetails {
   font-size: 15px;
-  color: #746d8b;
+  color: #5d5574;
   font-weight: 700;
+  margin: 5px 0 11px;
+}
+.personalizeBook {
+  color: #5721bc;
+  background: #f1eaff;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 24px;
+}
+.personalizeBook:hover {
+  background: #e6dbff;
 }
 .how {
   text-align: center;
@@ -1019,15 +1000,19 @@ form .primary {
     margin: 0;
     padding-right: 0;
   }
-  .book strong {
-    font-size: 17px;
-    line-height: 1.15;
-  }
-  .book > span:last-child {
+  .bookDetails {
     font-size: 13px;
+    line-height: 1.25;
+    min-height: 2.5em;
+    display: grid;
+    align-items: center;
+    margin: 1px 0 4px;
+    text-wrap: balance;
   }
-  .cover {
-    border-radius: 6px 12px 12px 6px;
+  .personalizeBook {
+    font-size: 14px;
+    padding: 0 10px;
+    gap: 5px;
   }
   .how,
   .faq {

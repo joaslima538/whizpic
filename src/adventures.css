@@ -4,6 +4,7 @@
   overflow: clip;
 }
 .galleryPane,
+.collection,
 .adventureReader {
   grid-area: 1 / 1;
   min-width: 0;
@@ -117,7 +118,7 @@
   gap: clamp(16px, 2.4vw, 36px);
   margin-top: clamp(28px, 3vw, 44px);
 }
-.storyChoice {
+:is(.storyChoice, .collectionChoice) {
   flex-direction: column;
   gap: 22px;
   border-radius: 10px;
@@ -145,6 +146,61 @@
   --glint: #63fded;
   --ink: #002e5f;
   --tilt: 2deg;
+}
+[data-world="4"] {
+  --ink: #662109;
+  --cloth: #ae4b0d;
+  --glint: #ffcc73;
+  --tilt: -1deg;
+}
+[data-world="5"] {
+  --ink: #611333;
+  --cloth: #bb233a;
+  --glint: #ffdd83;
+  --tilt: 1deg;
+}
+[data-world="6"] {
+  --ink: #21114d;
+  --cloth: #503ca0;
+  --glint: #fff0a2;
+  --tilt: -1deg;
+}
+[data-world="7"] {
+  --ink: #003c37;
+  --cloth: #007163;
+  --glint: #affcad;
+  --tilt: 1deg;
+}
+.collectionChoice {
+  width: 94%;
+  --tilt: 0deg;
+}
+.collectionStage .collection {
+  margin-block: 0;
+  align-self: start;
+}
+.collectionStage .bookHeading h2 {
+  margin-bottom: 10px;
+}
+.bookByline {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  font-weight: 900;
+  margin: 0 auto 22px;
+  text-shadow:
+    0 1px 6px #000,
+    0 1px 3px #000;
+}
+.bookByline img {
+  width: 42px;
+  height: 42px;
+  border: 2px solid #ffd357;
+  border-radius: 50%;
+}
+.collectionStage .readerTools .primary {
+  padding-inline: 16px;
 }
 .storyJacket {
   position: relative;
@@ -240,11 +296,11 @@
   .facePicker button:hover .faceCircle {
     transform: translateY(-4px);
   }
-  .storyChoice:hover .storyJacket,
-  .storyChoice:focus-visible .storyJacket {
+  :is(.storyChoice, .collectionChoice):hover .storyJacket,
+  :is(.storyChoice, .collectionChoice):focus-visible .storyJacket {
     transform: translateY(-8px) scale(1.04);
   }
-  .storyChoice:hover .leafThrough {
+  :is(.storyChoice, .collectionChoice):hover .leafThrough {
     text-decoration: underline;
     text-underline-offset: 4px;
   }
@@ -295,7 +351,7 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 23px 6%;
   }
-  .storyChoice {
+  :is(.storyChoice, .collectionChoice) {
     gap: 17px;
   }
   .leafThrough {
@@ -312,7 +368,7 @@
   }
 }
 
-.adventures.isReading .storyChoice[aria-expanded="true"] .storyJacket {
+.adventures.isReading [aria-expanded="true"] .storyJacket {
   visibility: hidden;
 }
 
@@ -350,6 +406,7 @@
   box-shadow: inset 0 -2px 4px #92ffff88;
   width: calc(2 * var(--size));
 }
+[data-world="6"] .storyWorld i,
 [data-world="2"] .storyWorld i,
 [data-world="0"] .storyWorld i {
   width: calc(1.6 * var(--size));
@@ -848,5 +905,13 @@
   .adventureReader .primary,
   .adventureReader .simulate {
     min-height: 44px;
+  }
+}
+@media (max-width: 760px) {
+  .adventureReader[data-world="4"] .printedPage .pageArt {
+    object-position: 50% top;
+  }
+  .collectionStage .bookByline {
+    margin-bottom: 14px;
   }
 }

@@ -30,7 +30,10 @@ const clientFiles = output
   .filter((name) => name !== "./landing.html");
 clientFiles.push(
   "./star.svg",
-  ...(await readdir("public/art")).map((file) => "./art/" + file),
+  // Old collection artwork stays available by URL, but no longer ships in the offline shelf.
+  ...(await readdir("public/art"))
+    .filter((file) => !/^(cover|scene)-[0-9]+\.webp$/.test(file))
+    .map((file) => "./art/" + file),
   ...(await readdir("public/cast")).map((file) => "./cast/" + file),
 );
 const worker = await readFile("sw.js", "utf8");

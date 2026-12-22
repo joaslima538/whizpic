@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { artStyles } from "../assets/piloto/styles";
 import { sampleMessage, defaultMessage, dragonTitle } from "./Gift";
-import { books, personalize, paths, sampleBook } from "./books";
+import { books, personalize, paths, sampleBook, storyArt } from "./books";
 
 const blank = { path: 0, name: "", age: "5", photo: "", message: "" };
 const steps = ["choose", "child", "message"];
@@ -55,9 +55,7 @@ function Spread({ data, index, book }) {
     ? index === 0
       ? "/art/hero-" + data.sampleStyle + ".webp"
       : "/art/sample-" + data.sampleStyle + "-" + index + ".webp"
-    : index > 0
-      ? "/art/scene-" + (book.id * 2 + index - 1) + ".webp"
-      : book.cover;
+    : storyArt(book.hero, book, index === 2 && data.path === 1 ? 3 : index);
   return (
     <div className="spread">
       <img alt={index ? "Ilustração da história" : book.title} src={scene} />
@@ -279,6 +277,7 @@ export default function Studio({
                   }}
                 >
                   <img src={b.cover} alt={b.title} />
+                  <strong aria-hidden="true">{b.title}</strong>
                   {b.age}
                 </button>
               ))}

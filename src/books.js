@@ -1,6 +1,17 @@
+export const cast = ["Lia", "Theo", "Clara", "Davi"].map((name, id) => ({
+  id,
+  name,
+  portrait: "/cast/face-" + id + ".webp",
+}));
+
+export function storyArt(child, book, page = 0) {
+  return `/cast/${child.id}-${book.id}-${page}.webp`;
+}
+
 export const books = [
   {
     title: "Missão Espacial",
+    hero: cast[0],
     category: "Aventura",
     age: "4 a 8 anos",
     intro: "Uma estrela perdida pede carona até a sua constelação.",
@@ -13,6 +24,7 @@ export const books = [
   },
   {
     title: "O Vale dos Dinossauros",
+    hero: cast[1],
     category: "Animais",
     age: "3 a 7 anos",
     intro: "Um ovo misterioso e um filhote à procura da família.",
@@ -25,6 +37,7 @@ export const books = [
   },
   {
     title: "O Reino Encantado",
+    hero: cast[2],
     category: "Fantasia",
     age: "4 a 8 anos",
     intro: "Um unicórnio precisa de ajuda para devolver as cores ao reino.",
@@ -37,6 +50,7 @@ export const books = [
   },
   {
     title: "No Fundo do Mar",
+    hero: cast[3],
     category: "Aventura",
     age: "3 a 7 anos",
     intro: "Uma tartaruga, um mapa de conchas e um tesouro musical.",
@@ -49,6 +63,7 @@ export const books = [
   },
   {
     title: "Safári Animal",
+    hero: cast[2],
     category: "Animais",
     age: "3 a 7 anos",
     intro: "Uma viagem pela savana em busca de um rugido.",
@@ -61,6 +76,7 @@ export const books = [
   },
   {
     title: "Superdupla",
+    hero: cast[3],
     category: "Aventura",
     age: "4 a 8 anos",
     intro: "Um resgate nas alturas com um cãozinho de capa vermelha.",
@@ -73,6 +89,7 @@ export const books = [
   },
   {
     title: "Boa Noite, Lua",
+    hero: cast[1],
     category: "Hora de dormir",
     age: "2 a 6 anos",
     intro: "Uma viagem tranquila para embalar o sono da Lua.",
@@ -85,6 +102,7 @@ export const books = [
   },
   {
     title: "Floresta Mágica",
+    hero: cast[0],
     category: "Fantasia",
     age: "4 a 8 anos",
     intro: "Uma chave dourada abre a biblioteca secreta das árvores.",
@@ -95,7 +113,7 @@ export const books = [
       "Ao girar a chave, @ ouviu mil histórias sussurrando. A raposa devolveu o livro. E na primeira prateleira apareceu um novo, contando a aventura dos dois.",
     ],
   },
-].map((book, id) => ({ ...book, id, cover: "/art/cover-" + id + ".webp" }));
+].map((book, id) => ({ ...book, id, cover: storyArt(book.hero, { id }) }));
 
 export function personalize(text, { name, age }) {
   return text.replace(/[@#]/g, (mark) => (mark === "@" ? name : age));

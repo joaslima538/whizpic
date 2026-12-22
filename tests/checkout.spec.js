@@ -88,7 +88,12 @@ test("A escolha de final, foto, idade e mensagem da coleção acompanham a encom
   page,
 }) => {
   await page.goto("/");
-  await page.locator(".book").first().click();
+  await page
+    .getByRole("button", {
+      name: "Personalizar " + books[0].title,
+      exact: true,
+    })
+    .click();
   const reader = page.locator("dialog.studio");
   await reader.getByLabel("Nome da criança").fill("Lia");
   await reader.getByRole("combobox", { name: "Idade" }).selectOption("8");
