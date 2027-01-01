@@ -1,9 +1,8 @@
 import React, { useEffect, useState, useRef } from "react";
-import { set } from "idb-keyval";
+
 import {
   ArrowRight,
   BookOpen,
-  Bookmark,
   Camera,
   Check,
   Crop,
@@ -105,7 +104,7 @@ function Character({ value, update, initial, second = false, children }) {
                 }}
               />
             </label>
-            {value.photo ? (
+            {value.photo && value.file ? (
               <button type="button" onClick={() => cropping(true)}>
                 <Crop size={14} /> Enquadrar rosto
               </button>
@@ -176,22 +175,32 @@ export default function BookCreator({
   catalog,
   library,
 }) {
+  const [contact, setContact] = useState(
+    initial.contact || { guardian: "", email: "", phone: "" },
+  );
+  const restored =
+    initial.characters?.map((p) => ({
+      ...person(),
+      name: p.name,
+      photo: p.photos[0],
+      angle: p.photos[1] || "",
+    })) || [];
   const [story, select] = useState(initial.story || "shelf-8"),
-    [idea, describe] = useState("");
+    [idea, describe] = useState(initial.idea || "");
   const [child, edit] = useState({
       ...person(),
       name: initial.name || "",
       photo: initial.photo || "",
       file: initial.file || null,
+      ...restored[0],
     }),
-    [other, add] = useState(null);
+    [other, add] = useState(restored[1] || null);
   const [age, ageTo] = useState(initial.age || 6),
     [consent, allow] = useState(false);
   const [book, show] = useState(initial.saved || null),
     [page, turn] = useState(0);
   const [status, progress] = useState(""),
-    [error, fail] = useState(""),
-    [saved, mark] = useState(!!initial.saved);
+    [error, fail] = useState("");
   const [portraits, setPortraits] = useState(null);
   const [approved, approve] = useState([]);
   const cast = story === "custom" && other ? [child, other] : [child];
@@ -213,21 +222,32 @@ export default function BookCreator({
   }
   function stop() {
     request.current?.abort();
-    discard(job.current);
     job.current = null;
   }
   useEffect(() => {
     scroll();
-    return stop;
+    if (initial.resume) {
+      job.current = initial.resume;
+      run("resume");
+    }
+    const deleted = ({ detail }) => {
+      if (detail === job.current) close();
+    };
+    window.addEventListener("whizpic:deleted", deleted);
+    return () => {
+      window.removeEventListener("whizpic:deleted", deleted);
+      stop();
+    };
   }, []);
   function reset() {
+    if (pending && job.current) discard(job.current);
     stop();
     show(null);
     setPortraits(null);
     approve([]);
     turn(0);
     toggle(false);
-    mark(false);
+
     fail("");
     progress("");
     allow(false);
@@ -266,11 +286,17 @@ export default function BookCreator({
           story,
           idea: custom ? idea : undefined,
           characters,
+          contact: {
+            guardian: contact.guardian,
+            email: contact.email,
+            phone: contact.phone,
+          },
+          legal: "piloto-2",
           age: Number(age),
           consent,
         });
         if (signal.aborted) {
-          discard(id);
+          // A closed tab must not cancel an accepted generation.
           return;
         }
         job.current = id;
@@ -332,7 +358,6 @@ export default function BookCreator({
           toggle(false);
         }
         if (response.state === "failed" || response.state === "done") {
-          discard(job.current);
           job.current = null;
         }
         if (response.error) {
@@ -364,16 +389,6 @@ export default function BookCreator({
       );
     } finally {
       if (!signal.aborted) progress("");
-    }
-  }
-  async function save() {
-    const key = crypto.getRandomValues(new Uint32Array(4)).join("-");
-    try {
-      await set(key, { ...book, generated: true, key, date: Date.now() });
-      mark(true);
-      fail("");
-    } catch {
-      fail("Não foi possível salvar a prévia neste navegador.");
     }
   }
   const pending = status || offline;
@@ -638,6 +653,37 @@ export default function BookCreator({
                       : "+ Incluir outro personagem"}
                   </button>
                 )}
+                <fieldset className="makerContact">
+                  <legend>Contato do responsável</legend>
+                  {[
+                    ["guardian", "Seu nome", "text", "name"],
+                    ["email", "Seu e-mail", "email", "email"],
+                    ["phone", "WhatsApp com DDD", "tel", "tel"],
+                  ].map(([key, label, type, hint]) => (
+                    <label key={key}>
+                      {label}
+                      <input
+                        type={type}
+                        autoComplete={hint}
+                        value={contact[key] || ""}
+                        required
+                        minLength={key === "phone" ? 10 : 2}
+                        maxLength={
+                          key === "phone" ? 30 : key === "email" ? 180 : 90
+                        }
+                        onChange={(e) => {
+                          setContact({ ...contact, [key]: e.target.value });
+                          allow(false);
+                        }}
+                      />
+                    </label>
+                  ))}
+                  <small>
+                    Ao criar, sua prévia fica em Meus livros por até 30 dias.
+                    Guarde sua chave privada para acessar em outro aparelho. No
+                    piloto os dados podem ser apagados em uma republicação.
+                  </small>
+                </fieldset>
                 <label className="permission">
                   <input
                     type="checkbox"
@@ -646,17 +692,25 @@ export default function BookCreator({
                   />
                   <span>
                     Sou responsável ou tenho autorização dos responsáveis.
-                    Autorizo o uso dos dados e das fotos para criar os retratos
-                    e a prévia.
+                    Autorizo o uso e armazenamento dos dados e fotos para criar
+                    os retratos e guardar a prévia em Meus livros.
                   </span>
                 </label>
                 <details className="makerPrivacy">
                   <summary>Quem processa as fotos?</summary>
                   Enviamos os dados e as imagens à OpenAI para criar a história
-                  e as ilustrações. A prévia expira no servidor após 20 minutos
-                  sem geração. Salvar em Meus livros guarda o texto e as
-                  ilustrações neste navegador.
+                  e as ilustrações. Seu contato fica separado das instruções de
+                  criação. Para revogar a autorização, apague o livro em Meus
+                  livros.
                 </details>
+                <div className="legalLinks">
+                  <a href="/termos" target="_blank" rel="noopener">
+                    Termos de uso
+                  </a>
+                  <a href="/privacidade" target="_blank" rel="noopener">
+                    Privacidade
+                  </a>
+                </div>
                 <button
                   className="primary"
                   disabled={
@@ -671,8 +725,8 @@ export default function BookCreator({
                   Criar personagem
                 </button>
                 <small>
-                  Sem cadastro. Aprove o rosto e a capa antes de ilustrar as
-                  duas primeiras páginas. A semelhança pode variar.
+                  Sem senha. Aprove o rosto e a capa antes de ilustrar as duas
+                  primeiras páginas. A semelhança pode variar.
                 </small>
               </form>
             )}
@@ -715,7 +769,7 @@ export default function BookCreator({
                   <>
                     <p>
                       Toque em Capa, Página 1 ou Página 2 para folhear. Você
-                      pode guardar a prévia neste navegador ou experimentar o
+                      pode retomar a prévia em Meus livros ou experimentar o
                       checkout sem cobrança.
                     </p>
                     <button
@@ -724,9 +778,8 @@ export default function BookCreator({
                     >
                       Simular pedido <ArrowRight size={18} />
                     </button>
-                    <button className="text" onClick={saved ? library : save}>
-                      {saved ? <BookOpen size={17} /> : <Bookmark size={17} />}
-                      {saved ? "Abrir Meus livros" : "Salvar em Meus livros"}
+                    <button className="text" onClick={library}>
+                      <BookOpen size={17} /> Abrir Meus livros
                     </button>
                   </>
                 )}
@@ -736,7 +789,7 @@ export default function BookCreator({
               <div role="status" className="makerProgress">
                 <LoaderCircle size={34} />
                 <h3>{status}</h3>
-                <p>Pode levar alguns minutos. Mantenha a página aberta.</p>
+                <p>Você pode fechar esta tela e continuar em Meus livros.</p>
               </div>
             )}
             {error && <p role="alert">{error}</p>}

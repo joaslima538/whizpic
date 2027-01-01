@@ -196,7 +196,7 @@ test("Bloqueia fotos inválidas e informa quando o serviço não está disponív
   await expect(page.getByText("Baixar Realismo")).toHaveCount(0);
 });
 
-test("Livro na landing · foto, aprovação, duas cenas, checkout e histórico local", async ({
+test("Livro na landing · foto, aprovação, duas cenas, checkout e estante privada", async ({
   page,
 }, testInfo) => {
   const edits = [];
@@ -238,6 +238,9 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e histórico l
     await form.getByLabel("Nome da criança").fill("Luísa");
     await form.getByLabel("Escolha a história").selectOption("shelf-1");
     await expect(form.getByText("Criar personagem")).toBeDisabled();
+    await form.getByLabel("Seu nome", { exact: true }).fill("Teste");
+    await form.getByLabel("Seu e-mail").fill("teste@example.org");
+    await form.getByLabel("WhatsApp com DDD").fill("11900000000");
     await form.getByRole("checkbox").check();
     for (const width of [320, 390, 1366]) {
       await page.setViewportSize({ width, height: 860 });
@@ -263,7 +266,7 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e histórico l
       "Luísa em O Vale dos Dinossauros",
     );
     await approve.click();
-    await expect(form.getByText("Salvar em Meus livros")).toBeVisible({
+    await expect(form.getByText("Abrir Meus livros")).toBeVisible({
       timeout: 15000,
     });
     expect(edits).toHaveLength(4);
@@ -282,7 +285,7 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e histórico l
     );
     await page.setViewportSize({ width: 390, height: 844 });
     await form.screenshot({ path: testInfo.outputPath("pages.png") });
-    await form.getByText("Salvar em Meus livros").click();
+
     await expect(form.getByText("Abrir Meus livros")).toBeVisible();
     await form.getByText("Simular pedido").click();
     await expect(page.locator(".checkout .jacket img")).toHaveAttribute(
@@ -352,6 +355,9 @@ test("Dois personagens · ângulo extra, aprovação independente e troca de um 
       .getByLabel("Foto do acompanhante")
       .setInputFiles("public/art/portrait-1.webp");
     await expect(form.getByAltText("Foto do acompanhante")).toBeVisible();
+    await form.getByLabel("Seu nome", { exact: true }).fill("Teste");
+    await form.getByLabel("Seu e-mail").fill("teste@example.org");
+    await form.getByLabel("WhatsApp com DDD").fill("11900000000");
     await form.getByRole("checkbox").check();
     await form.getByText("Criar personagem").click();
     const approve = form.getByText("Gerar minha capa");

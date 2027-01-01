@@ -141,12 +141,19 @@ export async function prepareBook(input, catalog) {
   return { brief, story, source };
 }
 
-export async function makePortraits(book, engine, update, signal, retry) {
+export async function makePortraits(
+  book,
+  engine,
+  update,
+  signal,
+  retry,
+  checkpoint = async () => {},
+) {
   const { brief } = book;
   book.cast ??= await describeCast(brief, engine, update);
   book.portraits ??= [];
   for (const [i, person] of brief.characters.entries()) {
-    if (retry !== undefined && retry !== i) continue;
+    if (retry === undefined ? book.portraits[i] : retry !== i) continue;
     signal.throwIfAborted();
     book.portraits[i] = await portrait(
       engine,
@@ -155,6 +162,7 @@ export async function makePortraits(book, engine, update, signal, retry) {
       brief.style,
       update,
     );
+    await checkpoint();
   }
 }
 
@@ -166,7 +174,13 @@ function verified(answer) {
   return answer.image;
 }
 
-export async function makeCover(book, engine, update, signal) {
+export async function makeCover(
+  book,
+  engine,
+  update,
+  signal,
+  checkpoint = async () => {},
+) {
   const { brief, story, source, cast } = book;
   const portraits = approvedImages(book);
   if (!book.plan) {
@@ -187,6 +201,7 @@ export async function makeCover(book, engine, update, signal) {
       throw new PilotError("O título ficou longo demais. Tente novamente.");
     }
     delete book.source;
+    await checkpoint();
   }
   signal.throwIfAborted();
   const image = verified(
@@ -200,7 +215,14 @@ export async function makeCover(book, engine, update, signal) {
   return { title: book.plan.title, cover: image, pages: [] };
 }
 
-export async function makePages(book, result, engine, update, signal) {
+export async function makePages(
+  book,
+  result,
+  engine,
+  update,
+  signal,
+  checkpoint = async () => {},
+) {
   const { brief, plan } = book;
   for (let index = result.pages.length; index < 2; index++) {
     signal.throwIfAborted();
@@ -220,5 +242,6 @@ export async function makePages(book, result, engine, update, signal) {
     );
     const { heading, body } = plan.pages[index];
     result.pages.push({ image, heading, body });
+    await checkpoint();
   }
 }

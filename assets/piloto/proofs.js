@@ -411,21 +411,13 @@ export function mountProofs(host, esc, ready) {
       !confirm(
         "Gerar " +
           missing.length +
-          " páginas com consumo de créditos? Mantenha esta tela aberta. A sequência pausa se houver um alerta crítico.",
+          " páginas com consumo de créditos? Pode fechar esta tela. A sequência pausa se houver um alerta crítico.",
       )
     )
       return;
-    for (const i of missing) {
-      if (!host.isConnected) break;
-      page = i;
-      try {
-        await generate(page, "");
-      } catch (error) {
-        await draw();
-        throw error;
-      }
-      if (run.error || run.art[page]?.critical !== false) break;
-    }
+    await change({ action: "batch" });
+    await wait();
+    page = run.lastIndex ?? -1;
     await draw();
   }
   async function act(key) {

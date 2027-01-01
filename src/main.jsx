@@ -63,7 +63,7 @@ const faq = [
   ],
   [
     "Preciso pagar para ver o livro?",
-    "Você vê a capa e duas páginas gratuitamente, sem cadastro. O checkout é uma simulação. Ainda não há cobrança, impressão ou entrega.",
+    "Você vê a capa e duas páginas gratuitamente, sem cadastro prévio. O checkout é uma simulação. Ainda não há cobrança, impressão ou entrega.",
   ],
   [
     "Como funciona a simulação do pedido?",
@@ -71,11 +71,11 @@ const faq = [
   ],
   [
     "Onde ficam as fotos e os livros?",
-    "Após sua autorização, processamos fotos e dados com a OpenAI. Na criação com foto, as referências são temporárias no servidor e a capa fica disponível por até 20 minutos para aprovação. Ao salvar em Meus livros, as ilustrações geradas e o texto ficam neste navegador, sem a foto de referência. Na prévia rápida, a foto da dedicatória, se houver, é salva junto com o livro. Você pode excluir cada item em Meus livros.",
+    "Após sua autorização, processamos fotos e dados com a OpenAI. As prévias personalizadas ficam na estante privada por até 30 dias. Use a chave de Meus livros para continuar em outro aparelho. Na prévia rápida, a foto da dedicatória, se houver, é salva junto com o livro. Você pode excluir cada item em Meus livros.",
   ],
   [
     "Posso baixar uma cópia?",
-    "Na prévia rápida, use Imprimir / PDF. Para a prévia ilustrada com sua foto, use Salvar em Meus livros neste navegador.",
+    "Na prévia rápida, use Imprimir / PDF. Para a prévia ilustrada com sua foto, abra Meus livros para baixar o PDF da prévia.",
   ],
 ];
 function Header({ open, filter }) {
@@ -546,6 +546,8 @@ function App() {
           <div className="wrap">
             <Logo />
             <a href="#duvidas">Dúvidas</a>
+            <a href="/termos">Termos de uso</a>
+            <a href="/privacidade">Privacidade</a>
             <a href="#/admin">Administração</a>
             <span className="credit">
               Feito com <Heart size={16} fill="currentColor" /> para pequenos

@@ -11,8 +11,9 @@ export function createAccounts(config, accessCode, adminCode) {
     if (!Array.isArray(entries) || !entries.length) throw Error();
     users = new Map();
     const used = new Set([accessCode, adminCode]);
-    for (const { user, code, secret } of entries) {
+    for (const { user, code, secret, role = "admin" } of entries) {
       if (
+        !["support", "production", "admin"].includes(role) ||
         typeof user !== "string" ||
         !/^[a-z0-9._-]{2,48}$/.test(user) ||
         users.has(user) ||
@@ -28,6 +29,7 @@ export function createAccounts(config, accessCode, adminCode) {
       used.add(code);
       used.add(secret);
       users.set(user, {
+        role,
         code: Buffer.from(code),
         totp: new TOTP({ secret }),
         last: 0,
@@ -60,7 +62,7 @@ export function createAccounts(config, accessCode, adminCode) {
       const step = Math.floor(timestamp / 30000) + offset;
       if (offset !== null && step > account.last) {
         account.last = step;
-        return user;
+        return { user, role: account.role };
       }
     }
     throw new PilotError(

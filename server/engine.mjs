@@ -194,7 +194,7 @@ As ilustrações saem sem letras; o livro compõe o título e o texto separadame
 export function createEngine(apiKey, request = fetch, model = process.env.OPENAI_TEXT_MODEL || 'gpt-4.1') {
   const textModel = model;
   async function upstream(path, options, format = 'json', operation=path) {
-    const record=trackCall(operation,path.startsWith('images/')?imageModel:textModel);
+    const record=trackCall(operation,path.startsWith('images/')?imageModel:textModel,options.body);
     let response;
     try {
       response = await request(`https://api.openai.com/v1/${path}`,{
@@ -202,19 +202,21 @@ export function createEngine(apiKey, request = fetch, model = process.env.OPENAI
         signal:AbortSignal.any([options.signal,requestSignal.getStore(),AbortSignal.timeout(format==='audio'?16000:230000)].filter(Boolean))
       });
     } catch {
-      throw new PilotError('O serviço de criação demorou ou está inacessível. Tente novamente.',502);
+      record?.(null);
+      // A lost response can still have been billed. Do not automatically resubmit it.
+      throw Object.assign(new PilotError('O serviço de criação demorou ou está inacessível. Tente novamente.',502),{retryable:false});
     }
     if (response.ok && format==='text') return response.text();
     if (response.ok && format==='audio') return response.arrayBuffer();
     const result = await response.json().catch(() => ({}));
     record?.(response,result);
     if (!response.ok) {
-      if (response.status === 401 || response.status === 403) throw new PilotError('O serviço de criação precisa de credenciais ou permissões válidas.',503);
+      if (response.status === 401 || response.status === 403) throw Object.assign(new PilotError('O serviço de criação precisa de credenciais ou permissões válidas.',503),{retryable:false});
       if (response.status === 429) throw new PilotError('O provedor atingiu o limite de uso ou saldo. Confira a conta e tente novamente.',429);
       if (result.error?.code === 'content_policy_violation' || result.error?.code === 'moderation_blocked') {
         throw new PilotError('O provedor não aceitou este conteúdo. Ajuste o pedido ou as referências.',422);
       }
-      throw new PilotError('O serviço de criação não conseguiu concluir esta etapa. Tente novamente.',502);
+      throw Object.assign(new PilotError('O serviço de criação não conseguiu concluir esta etapa. Tente novamente.',502),{retryable:response.status>=500});
     }
     return result;
   }

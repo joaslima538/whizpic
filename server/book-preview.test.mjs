@@ -12,6 +12,12 @@ const first = { name: "Ana", photos: ["data:image/jpeg;base64,/9j/2Q=="] };
 const second = { name: "Isa", photos: ["data:image/jpeg;base64,/9j/2A=="] };
 const input = {
   story: "custom",
+  legal: "piloto-2",
+  contact: {
+    guardian: "Responsável",
+    email: "demo@example.org",
+    phone: "11900000000",
+  },
   consent: true,
   age: 5,
   characters: [first, second],
@@ -222,7 +228,7 @@ test("livro público é privado por sessão, exige aprovação e retoma só a ce
   for (const file of await readdir(dir))
     assert.doesNotMatch(
       await readFile(join(dir, file), "utf8"),
-      /base64|castelo|Ana|Isa/,
+      /data:image|castelo|"Ana"|"Isa"|demo@example|Dois amigos|portrait Ana/,
     );
 });
 

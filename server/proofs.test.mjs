@@ -188,7 +188,28 @@ for (const sample of [
       await review(-1);
       await generate(0);
       await assert.rejects(post({ action: "generate", index: -1 }), /Capa/);
-      for (let i = 1; i < 12; i++) await generate(i);
+      if (sample === input) {
+        // Simulate a shutdown between two pages of the background batch.
+        const before = edits.length;
+        await post({ action: "batch" });
+        p.stop();
+        for (
+          let n = 0;
+          n < 250 && (await get("status")).stage !== "Na fila";
+          n++
+        )
+          await delay(10);
+        assert.equal(edits.length, before + 1);
+        p = createProofs(dir, engine, () => () => {});
+        await p.restore();
+        for (let n = 0; n < 500 && (await get("status")).stage; n++)
+          await delay(10);
+        run = await get();
+        assert.equal(run.stage, undefined);
+        assert.equal(edits.length, before + 11);
+      } else {
+        for (let i = 1; i < 12; i++) await generate(i);
+      }
       for (const edit of edits.slice(-12)) {
         const images = edit.getAll("image[]");
         const slots = await Promise.all(

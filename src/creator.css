@@ -507,3 +507,120 @@
     gap: 2px;
   }
 }
+.cloudShelf,
+.cloudRow,
+.cloudLinks,
+.cloudOpen,
+.cloudShelf details[open] {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.cloudShelf {
+  margin: 10px 0 20px;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cloudRow,
+.cloudShelf details {
+  padding: 16px;
+  background: #f6f1ff;
+  border: 1px solid #e7ddff;
+  border-radius: 16px;
+}
+.cloudShelf button,
+.cloudShelf summary {
+  color: #5427b7;
+  font-weight: 850;
+  font-size: 15px;
+  cursor: pointer;
+  min-height: 34px;
+}
+.cloudShelf summary,
+.cloudLinks button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.cloudShelf summary {
+  list-style: none;
+}
+.cloudShelf details[open] summary {
+  margin-bottom: 10px;
+}
+.cloudOpen {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  text-align: left;
+}
+.cloudOpen span {
+  overflow-wrap: anywhere;
+  font-family: var(--title);
+  font-size: 18px;
+}
+.cloudOpen b {
+  font-size: 13px;
+  color: #14634c;
+  background: #d6f5e9;
+  padding: 6px 10px;
+  border-radius: 14px;
+}
+.cloudShelf small {
+  display: block;
+  font: 700 13px/1.4 var(--body, sans-serif);
+  color: #56476e;
+}
+.cloudLinks {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.cloudShelf output {
+  display: block;
+  overflow-wrap: anywhere;
+  background: white;
+  padding: 14px;
+  border-radius: 10px;
+  font: 16px monospace;
+  user-select: all;
+}
+.cloudShelf details button {
+  display: block;
+  margin-top: 10px;
+}
+.makerContact {
+  border: none;
+  min-width: 0;
+  padding: 14px;
+  background: #f8f6ff;
+  border-radius: 16px;
+  display: grid;
+  gap: 10px;
+}
+.makerContact legend {
+  font: 17px var(--title);
+  color: #5427b7;
+}
+.legalLinks {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.legalLinks a,
+.makerPrivacy a {
+  text-decoration: underline;
+  color: #5524b6;
+}
+@media (max-width: 460px) {
+  .cloudOpen {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .cloudOpen b {
+    grid-column: 2;
+    justify-self: start;
+  }
+  .cloudRow {
+    padding: 12px;
+  }
+}

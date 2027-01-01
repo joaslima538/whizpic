@@ -1,3 +1,4 @@
+import FamilyShelf from "./FamilyShelf";
 import { usePreviewDialog } from "./useCheckoutPage";
 import React, { useState, useEffect, useRef } from "react";
 import { set, del, values } from "idb-keyval";
@@ -104,6 +105,7 @@ export default function Studio({
       : { ...blank, id },
   );
   const [index, page] = useState(0);
+  const [count, onCount] = useState(0);
   const [library, setLibrary] = useState([]);
   const [remove, confirm] = useState(null);
   const [error, warn] = useState("");
@@ -235,7 +237,7 @@ export default function Studio({
                 ? example
                   ? "Livro de exemplo"
                   : "Livro de " + data.name
-                : "Neste navegador"}
+                : "Sua estante"}
           </b>
           <button aria-label="Fechar" className="round" onClick={close}>
             <X size={20} />
@@ -497,8 +499,9 @@ export default function Studio({
         )}
         {view === "library" && (
           <>
-            <p>Histórias salvas neste navegador</p>
-            {!library.length && !error && (
+            <FamilyShelf create={create} onCount={onCount} />
+            {!!library.length && <p>Histórias salvas neste navegador</p>}
+            {!count && !library.length && !error && (
               <div className="empty">
                 <BookOpen size={52} />
                 <p>

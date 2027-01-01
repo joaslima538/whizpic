@@ -1,3 +1,4 @@
+import {mountQueue} from "./queue.js";
 import {mountProofs} from './proofs.js';
 import {platformAPI,saveCollection} from './studio.js';
 import {filePicker} from './upload.js';
@@ -66,7 +67,8 @@ export async function adminView(site,key,escape,mount,leave) {
     return;
   }
   if (!opening.isConnected) return;
-  const nav=Object.entries(sections).map(([id,[label]])=>
+  const limited=data.role!=="admin";
+  const nav=Object.entries(sections).filter(([id])=>!limited||id==="production").map(([id,[label]])=>
     `<a href="${route(id)}" data-admin-section="${id}">${icon(id)}<span>${label}</span></a>`).join('');
   site.innerHTML=`<div class="admin-shell"><aside class="admin-nav">
     <a href="#/admin" class="admin-brand">${brand}<small>Administração</small></a>
@@ -129,7 +131,8 @@ export async function adminView(site,key,escape,mount,leave) {
       <section class="admin-card admin-create-card"><h2>Criar um livro</h2><a class="btn secondary" href="#/admin-create">Abrir piloto da coleção</a></section></div></div>`;
   }
   function draw() {
-    if (key==='proofs') return mountProofs(host,escape,data.engineReady);
+    if(limited){host.innerHTML="";void mountQueue(host,data.role,escape);return}
+    if(key==="proofs") return mountProofs(host,escape,data.engineReady);
     if (key==='create') { mount(host);return; }
     if (key==='overview') host.innerHTML=overview();
     if (key==='users') host.innerHTML=`<div class="admin-single-chart">${chart('Sessões por dia','sessions')}</div>${userTable()}`;
@@ -140,6 +143,7 @@ export async function adminView(site,key,escape,mount,leave) {
       <div><dt>Tarefas em andamento</dt><dd>${data.running}</dd></div><div><dt>Limite global por hora</dt><dd>${data.hourlyLimit}</dd></div>
       <div><dt>Armazenamento do catálogo</dt><dd>${escape(data.storage)}</dd></div></dl>
       <p>Credenciais e limites são configurados no servidor do Render.</p></section>`;
+    if(key==='production'||key==='settings')void mountQueue(host,data.role,escape);
   }
   async function refresh({background=false,afterMutation=false}={}) {
     if (background && refreshing) return refreshing;
@@ -179,7 +183,7 @@ export async function adminView(site,key,escape,mount,leave) {
     if (shell.isConnected) adminView(site,key,escape,mount,leave);
   }
   function show(next) {
-    key=next;
+    key=limited?'production':next;
     const [title,subtitle]=sections[key];
     shell.querySelector('.admin-heading h1').textContent=title;
     shell.querySelector('.admin-heading p').textContent=subtitle;

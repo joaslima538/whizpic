@@ -316,6 +316,14 @@ export default function Checkout({ order, close }) {
               Confirmar simulação <PackageCheck size={20} />
             </button>
           )}
+          <div className="legalLinks">
+            <a href="/termos" target="_blank" rel="noopener">
+              Termos e cancelamento
+            </a>
+            <a href="/privacidade" target="_blank" rel="noopener">
+              Privacidade
+            </a>
+          </div>
           <p className="orderNotice">
             <ShieldCheck size={17} />
             Demonstração sem cobrança, impressão ou envio.

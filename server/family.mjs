@@ -1,0 +1,419 @@
+import { day, token } from "./vault.mjs";
+import { bookId, requireValue, unavailable } from "./book-queue.mjs";
+import { PilotError } from "./engine.mjs";
+import { timingSafeEqual } from "node:crypto";
+
+async function previewPDF(j, res) {
+  const { default: PDFDocument } = await import("pdfkit");
+  const pdf = new PDFDocument({
+    size: "A4",
+    margin: 42,
+    info: { Title: "WhizPic - Prévia" },
+  });
+  res.writeHead(200, {
+    "Content-Type": "application/pdf",
+    "Content-Disposition": 'attachment; filename="whizpic-previa.pdf"',
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  pdf.on("error", () => res.destroy());
+  pdf.pipe(res);
+  for (const [i, s] of [
+    { image: j.result.cover, heading: j.result.title },
+    ...j.result.pages,
+  ].entries()) {
+    if (i) pdf.addPage();
+    pdf
+      .font("Helvetica-Bold")
+      .fillColor("#432779")
+      .fontSize(21)
+      .text(s.heading, { align: "center" });
+    pdf.image(Buffer.from(s.image.split(",")[1], "base64"), 42, 146, {
+      fit: [511, 430],
+      align: "center",
+      valign: "center",
+    });
+    pdf
+      .font("Helvetica")
+      .fillColor("#302748")
+      .fontSize(14)
+      .text(s.body || "", 42, 593, { width: 511, align: "center" });
+    pdf
+      .fontSize(10)
+      .text("WHIZPIC   /   PRÉVIA   /   " + (i || "CAPA"), 42, 780, {
+        align: "center",
+      });
+  }
+  pdf.end();
+}
+
+export function createFamily({
+  db,
+  queue,
+  json,
+  readBody,
+  session,
+  startSession,
+  persistentData,
+  backup,
+}) {
+  const device = (id) => "device:" + db.derive("device:" + id);
+  async function owner(id) {
+    if (!id) return "";
+    if (await db.get("revoked:" + db.derive(id))) return "";
+    const link = await db.get(device(id));
+    return link
+      ? link.expires > Date.now()
+        ? link.owner
+        : ""
+      : db.derive("owner:" + id);
+  }
+  async function disconnect(guest, user) {
+    const id = device(guest);
+    const row = await db.get(id);
+    if (row) {
+      await backup?.tombstone(id);
+      await db.remove(id, user);
+    }
+    const blocked = "revoked:" + db.derive(guest);
+    await backup?.tombstone(blocked);
+    if (!(await db.get(blocked)))
+      await db.put({
+        id: blocked,
+        kind: "revocation",
+        owner: "",
+        expires: Date.now() + 30 * day,
+        body: {},
+      });
+  }
+  const expiry = async () => (await db.get("policy"))?.body.days || 90;
+  async function erase(id, user) {
+    const row = await queue.find(id, user);
+    queue.cancel(id);
+    // This tombstone is applied after restoring an older archive.
+    await backup?.tombstone(bookId(id));
+    await db.audit("titular", "exclusao", id);
+    await db.remove(row.id, user);
+    if (
+      !(
+        await db.query(
+          "SELECT id FROM wp_private WHERE owner=$1 AND kind='book' LIMIT 1",
+          [user],
+        )
+      ).length
+    ) {
+      await db.query(
+        "DELETE FROM wp_private WHERE owner=$1 AND kind IN ('access','device')",
+        [user],
+      );
+    }
+    return { deleted: true, revokedAt: Date.now() };
+  }
+  async function clean(now = Date.now()) {
+    const days = await expiry();
+    const expired = await db.query(
+      "SELECT id,owner,kind FROM wp_private WHERE expires>0 AND expires<=$1",
+      [now],
+    );
+    for (const row of expired) {
+      if (row.kind === "book") {
+        queue.cancel(row.id.slice(5));
+        await backup?.tombstone(row.id);
+        await db.audit("sistema", "exclusao", row.id.slice(5));
+      }
+      await db.query(
+        "DELETE FROM wp_private WHERE id=$1 AND expires>0 AND expires<=$2",
+        [row.id, now],
+      );
+    }
+    const delivered = await db.query(
+      "SELECT id FROM wp_private WHERE kind='book' AND expires=0",
+    );
+    for (const { id } of delivered) {
+      const row = await db.get(id);
+      const j = row?.body;
+      if (!j?.delivered || j.purged || j.delivered + days * day > now) continue;
+      // Completed pages belong to the delivered book. Remove all generation inputs.
+      await backup?.tombstone("originals:" + row.id);
+      delete j.book;
+      j.purged = now;
+      await db.put(row);
+      await db.audit("sistema", "originais removidos", j.id);
+    }
+    await db.query(
+      "DELETE FROM wp_private WHERE kind IN ('device','access') AND NOT EXISTS (SELECT 1 FROM wp_private b WHERE b.owner=wp_private.owner AND b.kind='book')",
+    );
+  }
+  async function books(user, staff = false) {
+    const ids = await db.query(
+      "SELECT id FROM wp_private WHERE kind='book' AND (expires=0 OR expires>$1)" +
+        (staff ? "" : " AND owner=$2") +
+        " ORDER BY expires DESC LIMIT 100",
+      staff ? [Date.now()] : [Date.now(), user],
+    );
+    const rows = [];
+    for (const { id } of ids) {
+      const row = await db.get(id, staff ? undefined : user);
+      if (!row) continue;
+      const j = row.body;
+      const info = {
+        id: j.id,
+        created: j.created,
+        state: j.state,
+        expires: row.expires,
+        delivered: j.delivered,
+        purged: j.purged,
+      };
+      rows.push(
+        staff
+          ? {
+              ...info,
+              account: row.owner.slice(0, 12),
+              calls: j.usage.length,
+              cents: j.cents,
+              duration: j.history.reduce((a, h) => a + (h.elapsedMs || 0), 0),
+              attempts: j.history.length,
+            }
+          : {
+              ...info,
+              name: j.book?.brief.characters[0].name,
+              title: j.result?.title || "Minha aventura",
+              story: j.book?.story,
+              consent: j.receipt.at,
+              version: j.receipt.version,
+            },
+      );
+    }
+    return rows;
+  }
+  async function admin(req, res, account, path) {
+    const { user, role } = account;
+    if (req.method === "GET" && path === "/api/admin/queue") {
+      const events =
+        role === "admin"
+          ? await db.query(
+              "SELECT * FROM wp_private WHERE kind='event' ORDER BY expires DESC LIMIT 40",
+            )
+          : [];
+      return json(res, 200, {
+        database: db.mode,
+        persistentData,
+        days: await expiry(),
+        books: await books(null, true),
+        events: events.map((r) => db.decode(r).body),
+        backup: backup?.status,
+      });
+    }
+    requireValue(req.method === "POST", "Método inválido.", 405);
+    const input = await readBody(req, 2048);
+    if (path === "/api/admin/retention") {
+      requireValue(role === "admin", "Acesso restrito.", 403);
+      const days = input?.days;
+      requireValue(
+        Number.isInteger(days) && days >= 1 && days <= 365,
+        "Informe de 1 a 365 dias.",
+      );
+      const policy = (await db.get("policy")) || {
+        id: "policy",
+        kind: "setting",
+      };
+      policy.body = { days };
+      await db.put(policy);
+      await db.audit(user, "retenção em dias", String(days));
+      await clean();
+      return json(res, 200, { days });
+    }
+    const row = await queue.find(input?.id);
+    const j = row.body;
+    if (input.action === "delivery") {
+      requireValue(
+        ["admin", "production"].includes(role),
+        "Acesso restrito.",
+        403,
+      );
+      requireValue(
+        j.state === "done" && !j.delivered,
+        "Livro incompleto ou entrega já registrada.",
+        409,
+      );
+      requireValue(
+        typeof input.reference === "string" &&
+          /^[\w-]{3,60}$/.test(input.reference),
+        "Informe a referência da entrega.",
+      );
+      j.delivered = Date.now();
+      j.deliveryRef = input.reference;
+      row.expires = 0;
+    } else if (input.action === "cost") {
+      requireValue(
+        role === "admin" &&
+          Number.isSafeInteger(input.cents) &&
+          input.cents >= 0 &&
+          input.cents <= 100000000,
+        "Custo inválido ou acesso restrito.",
+        403,
+      );
+      requireValue(j.state !== "running", "Aguarde o fim da geração.", 409);
+      j.cents = input.cents;
+    } else if (input.action === "report" && role === "admin") {
+      await db.audit(user, "relatório de uso", j.id);
+      return json(res, 200, {
+        id: j.id,
+        guide: j.guide,
+        usage: j.usage,
+        history: j.history,
+        cents: j.cents,
+        consent: {
+          at: j.receipt.at,
+          version: j.receipt.version,
+          purpose: j.receipt.purpose,
+        },
+        approvedAt: j.book?.approvedAt,
+        coverApprovedAt: j.coverApprovedAt,
+      });
+    } else throw new PilotError("Acesso restrito.", 403);
+    await db.put(row);
+    await db.audit(user, input.action, j.id);
+    return json(res, 200, { ok: true });
+  }
+  async function handle(req, res, path) {
+    const guest = session(req, "guest");
+    const user = await owner(guest);
+    const send = (v) => json(res, 200, v);
+    if (path === "/api/family/books" && req.method === "GET") {
+      return send({
+        books: user ? await books(user) : [],
+        temporary: db.mode === "SQLite" && !persistentData,
+      });
+    }
+    if (req.method === "POST" && path === "/api/family/login") {
+      const { code } = await readBody(req, 512);
+      requireValue(
+        typeof code === "string" && /^[\w-]{32}$/.test(code),
+        "Chave inválida.",
+        401,
+      );
+      const link = await db.get("access:" + db.derive(code));
+      requireValue(
+        link && link.expires > Date.now(),
+        "Chave inválida ou expirada.",
+        401,
+      );
+      requireValue(
+        !user || user === link.owner || !(await books(user)).length,
+        "Saia da estante atual antes de entrar em outra.",
+        409,
+      );
+      const id = startSession(req, res, "guest");
+      await db.put({
+        id: device(id),
+        kind: "device",
+        owner: link.owner,
+        expires: Date.now() + 30 * day,
+        body: {},
+      });
+      return send({ ok: true });
+    }
+    requireValue(user, "Sessão expirada.", 401);
+    if (path === "/api/family/access" && req.method === "POST") {
+      await readBody(req, 512);
+      requireValue((await books(user)).length, "Crie um livro primeiro.");
+      const code = token();
+      for (const { id } of await db.query(
+        "SELECT id FROM wp_private WHERE kind='access' AND owner=$1",
+        [user],
+      ))
+        await backup?.tombstone(id);
+      await db.query(
+        "DELETE FROM wp_private WHERE kind='access' AND owner=$1",
+        [user],
+      );
+      await db.put({
+        id: "access:" + db.derive(code),
+        kind: "access",
+        owner: user,
+        expires: Date.now() + 30 * day,
+        body: {},
+      });
+      return send({ code });
+    }
+    if (req.method === "POST" && path === "/api/family/logout") {
+      await readBody(req, 512);
+      await disconnect(guest, user);
+      res.setHeader(
+        "Set-Cookie",
+        "whiz_guest=; HttpOnly; SameSite=Strict; Max-Age=0; Path=/",
+      );
+      return send({ ok: true });
+    }
+    if (req.method === "DELETE" && path === "/api/family/books") {
+      const { confirm } = await readBody(req, 512);
+      requireValue(confirm === true, "Confirme a exclusão.");
+      for (const item of await books(user)) await erase(item.id, user);
+      await disconnect(guest, user);
+      await db.query(
+        "DELETE FROM wp_private WHERE owner=$1 AND kind IN ('access','device')",
+        [user],
+      );
+      res.setHeader(
+        "Set-Cookie",
+        "whiz_guest=; HttpOnly; SameSite=Strict; Max-Age=0; Path=/",
+      );
+      return send({ deleted: true });
+    }
+    const match =
+      /^\/api\/family\/books\/([a-f0-9-]{36})(?:\/(draft|pdf|cover|receipt))?$/.exec(
+        path,
+      );
+    if (!match) throw unavailable();
+    const [, id, asset] = match;
+    if (req.method === "DELETE" && !asset) return send(await erase(id, user));
+    const { body: j } = await queue.find(id, user);
+    const signature = (until) =>
+      db.derive(JSON.stringify(["link", guest, user, id, asset, until]));
+    if (req.method === "POST" && asset) {
+      await readBody(req, 512);
+      const until = String(Date.now() + 300000);
+      return send({
+        url: path + "?until=" + until + "&sig=" + signature(until),
+      });
+    }
+    const params = new URL(req.url, "http://localhost").searchParams;
+    const until = params.get("until"),
+      sig = params.get("sig") || "";
+    if (
+      !asset ||
+      req.method !== "GET" ||
+      Number(until) <= Date.now() ||
+      !/^[a-f0-9]{64}$/.test(sig) ||
+      !timingSafeEqual(Buffer.from(sig), Buffer.from(signature(until)))
+    )
+      throw unavailable();
+    if (asset === "receipt") return send(j.receipt);
+    if (asset === "draft") {
+      const b = j.book;
+      return send({
+        story: b?.story,
+        characters: b?.brief.characters || [],
+        age: b?.brief.readingAge,
+        idea:
+          b?.story === "custom"
+            ? b.brief.premise.split("família. ").slice(1).join("família. ")
+            : "",
+        resume: id,
+        contact: j.receipt,
+      });
+    }
+    if (asset === "cover" && j.result?.cover) {
+      res.writeHead(200, {
+        "Content-Type": "image/jpeg",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      return res.end(Buffer.from(j.result.cover.split(",")[1], "base64"));
+    }
+    if (asset === "pdf" && j.state === "done") return previewPDF(j, res);
+    throw unavailable();
+  }
+  return { owner, handle, admin, erase, clean, books };
+}

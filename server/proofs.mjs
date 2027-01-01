@@ -1,3 +1,4 @@
+import { seal, unseal } from "./vault.mjs";
 import { guideVersion } from "./art-guide.mjs";
 import { portrait, acceptPortraits, approvedImages } from "./portraits.mjs";
 import { describeCast } from "./profiles.mjs";
@@ -141,6 +142,8 @@ function summary(run) {
     choice: run.choice,
     portraits: run.portraits?.map((p) => p && { version: p.version }),
     error,
+    queued: Boolean(run.task),
+    lastIndex: run.lastIndex,
     generated: Object.keys(art).length,
     calls: usage.length,
     score: proofScore(run),
@@ -273,20 +276,39 @@ function checkTask(run, index) {
 
 // One private directory per specimen. No references or generated images in the
 // public catalog. The server serializes mutations per book on this single pilot.
-export function createProofs(directory, engine, reserve) {
+export function createProofs(
+  directory,
+  engine,
+  reserve,
+  { key, onDelete } = {},
+) {
   const root = join(directory, "proofs");
   const busy = new Map();
   const path = (id, file = "") => join(root, id, file);
-  const media = async (id, file) =>
-    "data:image/jpeg;base64," + (await readFile(path(id, file), "base64"));
+  async function media(id, file) {
+    const data = await readFile(path(id, file));
+    return (
+      "data:image/jpeg;base64," +
+      (key && data.subarray(0, 4).toString() === "wp1:"
+        ? unseal(key, id + file, data.toString().slice(4))
+        : data.toString("base64"))
+    );
+  }
   async function save(run) {
     const tmp = path(run.id, "pending");
-    await writeFile(tmp, JSON.stringify(run), { mode: 0o600 });
+    await writeFile(
+      tmp,
+      key ? "wp1:" + seal(key, run.id, run) : JSON.stringify(run),
+      { mode: 0o600 },
+    );
     await rename(tmp, path(run.id, "run.json"));
   }
   async function load(id) {
     try {
-      const run = JSON.parse(await readFile(path(id, "run.json"), "utf8"));
+      const raw = await readFile(path(id, "run.json"), "utf8");
+      const run = raw.startsWith("wp1:")
+        ? unseal(key, id, raw.slice(4))
+        : JSON.parse(raw);
       if (run.expires > Date.now()) return run;
       if (!busy.has(id)) await rm(path(id), { recursive: true, force: true });
     } catch (error) {
@@ -302,7 +324,11 @@ export function createProofs(directory, engine, reserve) {
     const result = [];
     for (const id of ids.filter((id) => /^[a-f0-9-]{36}$/.test(id))) {
       try {
-        result.push({ ...summary(await load(id)), stage: busy.get(id) });
+        const run = await load(id);
+        result.push({
+          ...summary(run),
+          stage: busy.get(id) || (run.task ? "Na fila" : undefined),
+        });
       } catch (error) {
         if (error.status !== 404) throw error;
       }
@@ -367,7 +393,9 @@ export function createProofs(directory, engine, reserve) {
     const old = run.art[index];
     await writeFile(
       path(id, file),
-      Buffer.from(answer.image.split(",")[1], "base64"),
+      key
+        ? "wp1:" + seal(key, id + file, answer.image.split(",")[1])
+        : Buffer.from(answer.image.split(",")[1], "base64"),
       { mode: 0o600 },
     );
     run.art[index] = {
@@ -381,6 +409,89 @@ export function createProofs(directory, engine, reserve) {
     return old?.file;
   }
 
+  // Store the intent before acknowledging it. A single pilot instance owns
+  // this private file store. Save after each page before continuing the batch.
+  let stopped = false;
+  const pending = new Map();
+  function schedule(id, ms) {
+    if (stopped) return;
+    clearTimeout(pending.get(id));
+    pending.set(
+      id,
+      setTimeout(() => {
+        pending.delete(id);
+        void resume(id);
+      }, ms).unref(),
+    );
+  }
+  async function resume(id) {
+    if (stopped || busy.has(id)) return;
+    busy.set(id, "Retomando");
+    let started = false;
+    try {
+      const run = await load(id);
+      if (!run.task) return;
+      const release = reserve();
+      started = true;
+      void execute(run, release);
+    } catch (e) {
+      if (e.status === 429) schedule(id, 15000);
+    } finally {
+      if (!started) busy.delete(id);
+    }
+  }
+  async function execute(run, release) {
+    const { id, task } = run;
+    const { index, feedback, batch } = task;
+    let previous;
+    try {
+      try {
+        previous = await withUsage(
+          run.usage,
+          index,
+          () => generate(run, index, feedback),
+          (run.trace ??= []),
+        );
+        run.lastIndex = index;
+        delete run.task;
+        if (batch && run.art[index]?.critical === false) {
+          const next = run.plan.pages.findIndex((_, i) => !run.art[i]);
+          if (next !== -1)
+            run.task = { index: next, feedback: "", batch: true, tries: 0 };
+        }
+      } catch (e) {
+        if (
+          e.retryable === false ||
+          ![429, 502, 503, 504].includes(e.status) ||
+          ++task.tries >= 3
+        ) {
+          delete run.task;
+          run.error =
+            e instanceof PilotError
+              ? e.message
+              : "Falha na geração. Tente novamente.";
+        }
+      }
+      run.cost = null;
+      run.revision++;
+      await save(run);
+      if (previous) await rm(path(id, previous), { force: true });
+      if (run.task) schedule(id, run.task.tries ? 2500 * run.task.tries : 1);
+    } catch {
+      console.error("Falha ao persistir uma prova do Marco 2.");
+    } finally {
+      busy.delete(id);
+      release();
+    }
+  }
+  async function restore() {
+    if (!engine) return;
+    for (const row of await list()) if (row.queued) schedule(row.id, 1);
+  }
+  function stop() {
+    stopped = true;
+    for (const timer of pending.values()) clearTimeout(timer);
+  }
   async function handle(method, id, asset, input) {
     if (!id) {
       if (method === "GET") return list();
@@ -399,7 +510,11 @@ export function createProofs(directory, engine, reserve) {
         for (const item of Object.values(report.pages)) delete item.issues;
         return report;
       }
-      if (asset === "status") return { ...summary(run), stage: busy.get(id) };
+      if (asset === "status")
+        return {
+          ...summary(run),
+          stage: busy.get(id) || (run.task ? "Na fila" : undefined),
+        };
       if (asset !== undefined) {
         const item = indices.includes(Number(asset)) && run.art[asset];
         requireField(item, "Imagem indisponível.");
@@ -413,7 +528,7 @@ export function createProofs(directory, engine, reserve) {
         plan: run.plan,
         notes: run.notes,
         art: evidence(run).pages,
-        stage: busy.get(id),
+        stage: busy.get(id) || (run.task ? "Na fila" : undefined),
       };
     }
     if (busy.has(id))
@@ -428,42 +543,38 @@ export function createProofs(directory, engine, reserve) {
       if (run.revision !== input?.revision)
         throw new PilotError("Reabra a prova antes de editar.", 409);
       if (method === "DELETE") {
+        await onDelete?.("proof:" + id);
         await rm(path(id), { recursive: true, force: true });
         return { deleted: true };
       }
       requireField(method === "POST" && !asset, "Método inválido.");
-      const { action, index, feedback = "" } = input;
-      if (action === "generate") {
+      if (run.task) throw new PilotError("Prova na fila.", 409);
+      const { action, feedback = "" } = input;
+      const index =
+        action === "batch"
+          ? run.plan?.pages.findIndex((_, i) => !run.art[i])
+          : input.index;
+      if (action === "batch")
+        requireField(index >= 0, "Não há páginas pendentes.");
+      if (action === "generate" || action === "batch") {
         checkTask(run, index);
         requireField(
           typeof feedback === "string" && feedback.length <= 500,
           "Ajuste muito longo.",
         );
         const release = reserve();
+        delete run.error;
+        run.task = { index, feedback, batch: action === "batch", tries: 0 };
+        run.revision++;
+        try {
+          await save(run);
+        } catch (e) {
+          release();
+          throw e;
+        }
         queued = true;
         busy.set(id, "Preparando a geração");
-        delete run.error;
-        run.revision++;
-        // Save results even if the browser closed, and retain usage on failure.
-        withUsage(run.usage, index, () => generate(run, index, feedback))
-          .catch((error) => {
-            run.error =
-              error instanceof PilotError
-                ? error.message
-                : "Falha de geração. Confira a configuração e tente novamente.";
-          })
-          .then(async (old) => {
-            if (index !== -2) run.cost = null;
-            await save(run);
-            if (old) await rm(path(id, old), { force: true });
-          })
-          .catch(() =>
-            console.error("Falha ao persistir uma prova do Marco 2."),
-          )
-          .finally(() => {
-            busy.delete(id);
-            release();
-          });
+        void execute(run, release);
         return { started: true };
       }
       if (action === "approvePortraits") {
@@ -515,5 +626,5 @@ export function createProofs(directory, engine, reserve) {
       if (!queued) busy.delete(id);
     }
   }
-  return { list, handle };
+  return { list, handle, restore, stop };
 }
