@@ -73,3 +73,8 @@
 .proof .proof-matrix small{display:block;font-weight:500;color:#605271}
 .proof .proof-matrix button{border:none;cursor:pointer;text-decoration:underline;padding:6px 3px;font-size:11px}
 .proof .proof-matrix button:hover{background:#ded0f3}
+.proof-tile{display:grid;background:white;padding:10px;border:1px solid #ddd1f5;border-radius:16px;cursor:pointer;color:#432373;text-align:left;gap:8px;align-content:start}
+.proof-tile:hover,.proof-tile:focus-visible{border-color:#6934d3;box-shadow:0 3px 12px #462d8a21}
+.proof-tile img{aspect-ratio:1.5}
+.proof [data-setup] summary{cursor:pointer;font-weight:800}
+.proof [data-setup] input{min-width:0;max-width:100%}

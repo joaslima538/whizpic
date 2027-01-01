@@ -29,7 +29,14 @@ const custom = {
   premise:
     "Luísa e Léo encontram uma concha azul brilhante nas pedras da praia.",
 };
-const ok = { eyes: true, skin: true, hair: true, names: true, family: true };
+const ok = {
+  scene: true,
+  eyes: true,
+  skin: true,
+  hair: true,
+  names: true,
+  family: true,
+};
 async function directory(t) {
   const dir = await mkdtemp(join(tmpdir(), "whiz-proof-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
@@ -147,15 +154,62 @@ for (const sample of [
         assert.ok(run.plan.title.includes(c.name));
         assert.ok(run.plan.pages.every((s) => s.body.includes(c.name)));
       }
+      await assert.rejects(post({ action: "generate", index: -1 }), /retratos/);
+      for (const i of sample.characters.keys()) await generate(-3 - i);
+      const versions = run.portraits.map((p) => p.version);
+      await assert.rejects(
+        post({ action: "approvePortraits", versions: [] }),
+        /retrato/,
+      );
+      await post({ action: "approvePortraits", versions });
+      run = await get();
+      if (sample.product === "custom") {
+        await generate(-5);
+        await assert.rejects(
+          post({ action: "generate", index: -1 }),
+          /roteiro/,
+        );
+        await post({
+          action: "choose",
+          selected: "B",
+          record: "Decisão 123",
+          primaryCost: 10,
+          alternateCost: 12,
+        });
+        run = await get();
+        assert.equal(run.textModel, run.choice.alternate);
+      }
       await generate(-1);
-      assert.equal(edits.length, 2);
-      assert.match(edits[1].get("prompt"), /Corrigir cor da íris/);
+      await assert.rejects(post({ action: "generate", index: -3 }), /capa/);
+      assert.equal(edits.length, 2 + sample.characters.length);
+      assert.match(edits.at(-1).get("prompt"), /Corrigir cor da íris/);
       await review(-1, { ...ok, family: false });
       await assert.rejects(post({ action: "generate", index: 0 }), /família/);
       await review(-1);
       await generate(0);
       await assert.rejects(post({ action: "generate", index: -1 }), /Capa/);
       for (let i = 1; i < 12; i++) await generate(i);
+      for (const edit of edits.slice(-12)) {
+        const images = edit.getAll("image[]");
+        const slots = await Promise.all(
+          images.map(
+            async (blob) => new Uint8Array(await blob.arrayBuffer())[3],
+          ),
+        );
+        assert.deepEqual(
+          slots,
+          sample.product === "custom" ? [1, 3, 2, 11, 12, 14] : [1, 2, 11, 13],
+        );
+        assert.match(
+          edit.get("prompt"),
+          /retrato aprovado exclusivamente de P1/,
+        );
+        if (sample.product === "custom")
+          assert.match(
+            edit.get("prompt"),
+            /retrato aprovado exclusivamente de P2/,
+          );
+      }
       const final = edits.at(-1);
       assert.equal(final.get("quality"), "high");
       assert.equal(final.get("input_fidelity"), "high");
@@ -170,7 +224,7 @@ for (const sample of [
       );
       assert.deepEqual(
         refs,
-        sample.product === "custom" ? [1, 3, 2, 12] : [1, 2, 12],
+        sample.product === "custom" ? [1, 3, 2, 11, 12, 14] : [1, 2, 11, 13],
       );
       for (let i = 0; i < 12; i++)
         await review(i, i < 2 ? { ...ok, hair: false } : ok);
@@ -196,7 +250,7 @@ for (const sample of [
       const report = await get("report");
       assert.equal(
         report.usage.filter((c) => c.name === "images/edits").length,
-        14,
+        14 + sample.characters.length,
       );
       assert.equal(
         report.usage.filter((c) => c.name === "whizpic_reference" && c.repeat)
@@ -249,6 +303,7 @@ test("Rotas de prova são acessíveis somente a administradores", async (t) => {
   const cookie = guest.headers.get("set-cookie").split(";")[0];
   for (const url of [
     "admin/proofs",
+    "admin/readiness",
     "admin/proofs/" + "a".repeat(36) + "/report",
   ]) {
     assert.equal((await fetch(api + url, { headers: { cookie } })).status, 401);
@@ -298,4 +353,73 @@ test("falha na qualidade da foto interrompe o roteiro e preserva a medição sem
   assert.equal(record.plan, null);
   assert.equal(record.calls, 1);
   assert.equal((await p.handle("GET", id, "report")).error, undefined);
+});
+
+test("preparação calcula prazos a partir do último comprovante e protege registros contra alterações simultâneas", async (t) => {
+  const { createReadiness } = await import("./readiness.mjs");
+  const dir = await directory(t);
+  const register = createReadiness(dir);
+  const first = await register({
+    revision: 0,
+    records: { payment: "2026-12-10", other: "não salvar" },
+  });
+  assert.deepEqual(first.dates, []);
+  assert.equal(first.records.other, undefined);
+  const records = {
+    payment: "2026-12-10",
+    inputs: "2026-12-12",
+    consents: "REF-123",
+  };
+  await assert.rejects(
+    register({ revision: 0, records }),
+    (e) => e.status === 409,
+  );
+  await assert.rejects(
+    register({ revision: 1, records: { inputs: "2026-02-30" } }),
+    /datas/,
+  );
+  await assert.rejects(
+    register({ revision: 1, records: { owner: "https://example.org" } }),
+    /códigos/,
+  );
+  await register({ revision: 1, records });
+  const data = await createReadiness(dir)();
+  assert.deepEqual(data.dates, [
+    "2026-12-12",
+    "2026-12-19",
+    "2027-01-02",
+    "2027-01-11",
+  ]);
+  assert.deepEqual(data.records, records);
+});
+
+test("contas individuais exigem segundo fator, recusam reutilização e encerram a sessão", async (t) => {
+  const { TOTP, Secret } = await import("otpauth");
+  const secret = new Secret({ size: 20 }).base32;
+  const account = { user: "editor", code: "local-editor-synthetic", secret };
+  const server = createPilotServer({
+    dataDirectory: await directory(t),
+    adminAccounts: JSON.stringify([account]),
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(() => server.close());
+  const api = "http://127.0.0.1:" + server.address().port + "/api/admin/";
+  const login = (token) =>
+    fetch(api + "session", {
+      method: "POST",
+      body: JSON.stringify({ user: account.user, code: account.code, token }),
+      headers: { "Content-Type": "application/json" },
+    });
+  assert.equal((await login()).status, 401);
+  const token = new TOTP({ secret }).generate();
+  const result = await login(token);
+  assert.equal(result.status, 200);
+  assert.equal((await login(token)).status, 401);
+  const headers = { cookie: result.headers.get("set-cookie").split(";")[0] };
+  assert.equal((await fetch(api + "proofs", { headers })).status, 200);
+  assert.equal(
+    (await fetch(api + "session", { method: "DELETE", headers })).status,
+    200,
+  );
+  assert.equal((await fetch(api + "proofs", { headers })).status, 401);
 });

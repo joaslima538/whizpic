@@ -27,7 +27,7 @@ export function openInterview({host,brief,request,compress,escape,apply,mount,on
   const previousFocus=document.activeElement;
   const studio=[...host.children];
   const statuses={
-    idle:'Voz em tempo real',connecting:'Conectando à OpenAI…',listening:'Estou ouvindo',
+    idle:'Voz em tempo real',connecting:'Conectando o microfone…',listening:'Estou ouvindo',
     hearing:'Ouvindo sua resposta…',thinking:'Preparando a resposta…',speaking:'Assistente falando',
     paused:'Microfone pausado'
   };
@@ -97,7 +97,7 @@ export function openInterview({host,brief,request,compress,escape,apply,mount,on
     } catch(error) {
       if (controller.signal.aborted) return;
       stopVoice(error.name==='NotAllowedError'?'Permita o acesso ao microfone ou continue digitando.':
-        'Não foi possível iniciar a voz da OpenAI. Tente reconectar ou continue digitando.');
+        'Não foi possível iniciar a voz. Tente reconectar ou continue digitando.');
     }
   }
 
@@ -142,7 +142,7 @@ export function openInterview({host,brief,request,compress,escape,apply,mount,on
       </aside><section class="interview-workspace">${stage==='book'?'<div data-interview-book></div>':`<form>
         ${stage==='question'?'<h2>Sua resposta</h2><label>Se preferir, responda por escrito<textarea rows="3" maxlength="2400" required data-answer></textarea></label>':
           stage==='photos'?`<h2>Adicione as fotos que quiser usar</h2>${fieldHTML()}<label class="inline-check"><input type="checkbox" data-consent ${consent?'checked':''}> Sou responsável ou tenho autorização para usar essas fotos na geração.</label>`:
-          `<h2>Confira a ideia do livro</h2><label>Título <input maxlength="90" name="title" value="${escape(details.title)}" placeholder="A IA pode sugerir um"></label>
+          `<h2>Confira a ideia do livro</h2><label>Título <input maxlength="90" name="title" value="${escape(details.title)}" placeholder="Podemos sugerir um"></label>
           <p><strong>${escape(people().join(' e '))}</strong> · ${details.age} anos</p>
           <label>Ideia da história<textarea name="premise" rows="5" required minlength="3" maxlength="2400">${escape(details.premise)}</textarea></label>`}
         <p class="hint" data-voice-error role="status"></p>

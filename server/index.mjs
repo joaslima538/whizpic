@@ -1,4 +1,7 @@
-import {prepareBook,makeCover,makePages} from './book-preview.mjs';
+import {createAccounts} from "./admin-access.mjs";
+import {createReadiness} from './readiness.mjs';
+import {acceptPortraits} from "./portraits.mjs";
+import {prepareBook,makePortraits,makeCover,makePages} from './book-preview.mjs';
 import {cancellable} from './engine.mjs';
 import {createProofs} from './proofs.mjs';
 import {createServer} from 'node:http';
@@ -41,7 +44,10 @@ async function readBody(req,limit=8*1024*1024) {
   catch { throw new PilotError('Os dados enviados não puderam ser lidos.'); }
 }
 
-export function createPilotServer({accessCode, engine, root = resolve('dist'), hourlyLimit = 36, adminCode=accessCode, dataDirectory=resolve('data'), studioSessions=false, persistentData=false} = {}) {
+export function createPilotServer({accessCode, engine, root = resolve('dist'), hourlyLimit = 36, adminCode=accessCode, dataDirectory=resolve('data'), studioSessions=false, persistentData=false,adminAccounts} = {}) {
+  const verifyAccount=createAccounts(adminAccounts,accessCode,adminCode);
+  const admins=new Map();
+  const readiness=createReadiness(dataDirectory);
   const catalog=createCatalog(dataDirectory,root);
   const operations=createOperations(dataDirectory);
   const log=(group,event)=>operations.record(group,event).catch(error=>console.error('Falha no registro administrativo:',error.code||error.name));
@@ -84,29 +90,41 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
   let adminAttempts=[];
   async function catalogAPI(req,res,path) {
     const admin=session(req,'admin');
+    if (path==='/api/admin/session' && req.method==='GET')return json(res,200,{twoFactor:Boolean(verifyAccount)});
     if (path==='/api/admin/session' && req.method==='POST') {
-      if (adminSecret.length<12) throw new PilotError('Configure WHIZPIC_ADMIN_CODE com pelo menos 12 caracteres.',503);
+      if (!verifyAccount && adminSecret.length<12) throw new PilotError('Configure WHIZPIC_ADMIN_CODE com pelo menos 12 caracteres.',503);
       adminAttempts=adminAttempts.filter(time=>Date.now()-time<60000);
       if (adminAttempts.length>=12) throw new PilotError('Aguarde um minuto para tentar novamente.',429);
       adminAttempts.push(Date.now());
-      const {code}=await readBody(req);
-      const candidate=Buffer.from(typeof code==='string'?code:'');
-      if (candidate.length!==adminSecret.length || !timingSafeEqual(candidate,adminSecret)) throw new PilotError('Código administrativo inválido.',401);
-      startSession(req,res,'admin');
+      const login=await readBody(req,2048);
+      const user=verifyAccount ? verifyAccount(login||{}) : 'admin';
+      if(!verifyAccount){
+        const code=login?.code;
+        const candidate=Buffer.from(typeof code==='string'?code:'');
+        if (candidate.length!==adminSecret.length || !timingSafeEqual(candidate,adminSecret)) throw new PilotError('Código administrativo inválido.',401);
+      }
+      admins.set(startSession(req,res,'admin'),{user,expires:Date.now()+8*3600000});
       return json(res,200,{authorized:true});
     }
-    if (path.startsWith('/api/admin/') && !admin) throw new PilotError('Entre como administrador.',401);
+    if (path.startsWith('/api/admin/') && !admins.has(admin)) throw new PilotError('Entre como administrador.',401);
     const proof=/^\/api\/admin\/proofs(?:\/([a-f0-9-]{36})(?:\/(status|report|-1|[0-9]|1[01]))?)?$/.exec(path);
-    if (proof) {
-      if (adminCode===accessCode) throw new PilotError('Configure WHIZPIC_ADMIN_CODE separado da chave do piloto para proteger as fotos das provas.',503);
+    if (proof || path==='/api/admin/readiness') {
+      if (!verifyAccount && adminCode===accessCode) throw new PilotError('Configure WHIZPIC_ADMIN_CODE separado da chave do piloto para proteger as fotos das provas.',503);
       if (resolve(dataDirectory)===resolve(root)||resolve(dataDirectory).startsWith(resolve(root)+sep)) {
         throw new PilotError('Escolha um diretório de dados fora da pasta pública.',503);
+      }
+      if (!proof) {
+        if(!['GET','POST'].includes(req.method))throw new PilotError('Método inválido.',405);
+        const data=await readiness(req.method==='POST'?await readBody(req,8192):undefined);
+        const catalogList=(await catalog.list(true)).map(({id,title,active})=>({id,title,active}));
+        return json(res,200,{...data,twoFactor:Boolean(verifyAccount),engineReady:Boolean(engine),persistentData,catalog:catalogList,hourlyLimit});
       }
       const body=req.method==='GET'?null:await readBody(req,proof[1]?16384:7000000);
       const result=await proofs.handle(req.method,proof[1],proof[2],body);
       return json(res,result.started?202:200,result);
     }
     if (path==='/api/admin/session' && req.method==='DELETE') {
+      admins.delete(admin);
       res.setHeader('Set-Cookie','whiz_admin=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
       return json(res,200,{authorized:false});
     }
@@ -122,7 +140,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     if (path==='/api/collections' && req.method==='GET') return json(res,200,await catalog.list());
     const match=/^\/api\/collections\/([a-z0-9-]+)\/pdf$/.exec(path);
     if (match && req.method==='GET') {
-      const file=await catalog.pdf(await catalog.get(match[1],Boolean(admin)));
+      const file=await catalog.pdf(await catalog.get(match[1],admins.has(admin)));
       res.writeHead(200,{'Content-Type':'application/pdf','Content-Length':file.length,'Cache-Control':'no-store',
         'Content-Security-Policy':"sandbox",'X-Content-Type-Options':'nosniff'});
       return res.end(file);
@@ -132,6 +150,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
 
   function expire() {
     const now = Date.now();
+    for(const [id,record] of admins)if(record.expires<=now)admins.delete(id);
     for (const [id,job] of jobs) {
       if (job.state !== 'running' && job.expires < now) jobs.delete(id);
     }
@@ -183,20 +202,24 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
 
   // The public preview owns its own short-lived session job. It never opens
   // an admin proof, accepts an arbitrary plan, or returns the original photos.
-  function runBook(job,cover) {
+  function runBook(job,mode,retry) {
     expire();
-    const units=cover?1:2-job.result.pages.length;
+    const portraits=mode==='portraits',cover=mode==='cover';
+    const units=portraits?(retry===undefined?job.book.brief.characters.length:1):cover?1:2-job.result.pages.length;
     if (running>=2||starts.length+units>hourlyLimit) throw new PilotError('Muitas histórias em criação. Tente novamente mais tarde.',429);
     starts.push(...Array(units).fill(Date.now()));
     running++;
     job.state='running';
-    job.stage=cover?'Preparando a aventura':'Preparando as páginas';
+    job.stage=portraits?'Preparando os retratos':cover?'Preparando a aventura':'Preparando as páginas';
     job.error=undefined;
     const {signal}=job.controller;
     const update=stage=>{job.stage=stage;};
     cancellable(signal,async()=>{
       try {
-        if (cover) {
+        if (portraits) {
+          await makePortraits(job.book,engine,update,signal,retry);
+          job.state='portraits';
+        } else if (cover) {
           job.result=await makeCover(job.book,engine,update,signal);
           job.state='cover';
         } else {
@@ -204,30 +227,31 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
           job.state='done';
         }
       } catch(error) {
-        job.state=cover?'failed':'paused';
+        job.state=portraits&&retry===undefined?'failed':mode==='pages'?'paused':'portraits';
         job.error=error instanceof PilotError && error.status===400?error.message:
           'Não foi possível concluir esta etapa. Tente novamente.';
       } finally {
         running--;
         job.expires=Date.now()+lifetime;
         if (['failed','done'].includes(job.state)) delete job.book;
-        await log('jobs',{operation:cover?'bookCover':'bookPages',status:['cover','done'].includes(job.state)?'completed':'failed'});
+        await log('jobs',{operation:portraits?'bookPortrait':cover?'bookCover':'bookPages',status:job.error?'failed':'completed'});
       }
     });
   }
 
   async function api(req, res, path) {
     const ready = Boolean(engine && (studioSessions || secret.length >= 12));
-    if (!ready) return json(res,503,{ready:false,error:'Conecte o provedor de IA e configure uma chave de acesso ao piloto.'});
+    if (!ready) return json(res,503,{ready:false,error:'O serviço de criação está indisponível. Tente novamente mais tarde.'});
     const bearer=secret.length>=12 && authorized(req.headers.authorization);
-    const owner=bearer?'legacy':session(req,'guest') || session(req,'admin');
-    if (studioSessions && !owner && path==='/api/pilot/status' && req.method==='GET') {
+    if(studioSessions && path==='/api/pilot/status' && req.method==='GET' && !bearer && !session(req,'guest')){
       startSession(req,res,'guest');
       return json(res,200,{ready:true,authorized:true});
     }
+    const admin=session(req,'admin');
+    const owner=bearer?'legacy':session(req,'guest') || (admins.has(admin)?admin:'');
     if (!owner) return json(res,401,{ready:true,error:'Informe a chave de acesso do piloto.'});
     if (path === '/api/pilot/status' && req.method === 'GET') return json(res,200,{ready:true,authorized:true});
-    const approval=/^\/api\/pilot\/jobs\/([a-f0-9-]{36})\/pages$/.exec(path);
+    const approval=/^\/api\/pilot\/jobs\/([a-f0-9-]{36})\/(pages|cover|portrait)$/.exec(path);
     if (req.method==='POST'&&(path==='/api/pilot/book'||approval)) {
       if(!session(req,'guest')) throw new PilotError('Atualize a página para iniciar a criação.',401);
       const data=await readBody(req,approval?512:6500000);
@@ -237,10 +261,30 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       if (approval) {
         const job=jobs.get(approval[1]);
         if(!job||job.owner!==guest||!job.isBook) throw new PilotError('Prévia expirada. Comece outra história.',404);
+        const step=approval[2];
+        if (step!=='pages') {
+          if(job.state!=='portraits') throw new PilotError('Os retratos ainda não estão disponíveis.',409);
+          const book=job.book;
+          if(step==='portrait'){
+            const i=data?.person;
+            if(!Number.isInteger(i)||!book.portraits[i]||book.portraits[i].version!==data.version)
+              throw new PilotError('Confira o retrato antes de refazer.');
+            if(job.retried.has(i)) throw new PilotError('Troque a foto para tentar outra vez.',429);
+            runBook(job,'portraits',i);
+            delete book.approvedAt;
+            job.retried.add(i);
+          } else {
+            if(job.coverAttempts>=3) throw new PilotError('Limite de tentativas de capa atingido.',429);
+            book.approvedAt=acceptPortraits(book.portraits,data?.versions,book.brief.characters.length);
+            runBook(job,'cover');
+            job.coverAttempts++;
+          }
+          return json(res,202,{id:approval[1]});
+        }
         if (data?.approved!==true) throw new PilotError('Confira a capa antes de continuar.');
         if (!['cover','paused'].includes(job.state)) throw new PilotError('Essa etapa já foi iniciada.',409);
         if (job.attempts>=3) throw new PilotError('Limite de tentativas desta prévia atingido.',429);
-        runBook(job,false);
+        runBook(job,'pages');
         job.attempts++;
         return json(res,202,{id:approval[1]});
       }
@@ -248,8 +292,8 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       if(jobs.size>=32||[...jobs.values()].some(job=>job.owner===guest&&job.isBook&&job.state==='running'))
         throw new PilotError('Uma criação já está em andamento. Aguarde e tente novamente.',429);
       const id=randomUUID();
-      const job={owner:guest,isBook:true,controller:new AbortController(),book,attempts:0};
-      runBook(job,true);
+      const job={owner:guest,isBook:true,controller:new AbortController(),book,attempts:0,coverAttempts:0,retried:new Set()};
+      runBook(job,'portraits');
       jobs.set(id,job);
       return json(res,202,{id});
     }
@@ -269,7 +313,8 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
         const seen=new URL(req.url,'http://localhost').searchParams;
         const result=job.result&&{title:job.result.title,cover:seen.has('cover')?undefined:job.result.cover,
           pages:job.result.pages.slice(seen.get('pages')==='1'?1:0)};
-        return json(res,200,{state:job.state,stage:job.stage,error:job.error,result});
+        const portraits=job.state==='portraits'?job.book.portraits.map((p,i)=>({...p,retried:job.retried.has(i)})):undefined;
+        return json(res,200,{state:job.state,stage:job.stage,error:job.error,result,portraits});
       }
       if (job.preview) {
         const seen=new URL(req.url,'http://localhost').searchParams.getAll('seen');
@@ -387,6 +432,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const apiKey=process.env.OPENAI_API_KEY;
   const limit=Number(process.env.PILOT_HOURLY_LIMIT || 36);
   const server=createPilotServer({
+    adminAccounts:process.env.WHIZPIC_ADMIN_ACCOUNTS,
     accessCode:process.env.WHIZPIC_PILOT_CODE,adminCode:process.env.WHIZPIC_ADMIN_CODE || process.env.WHIZPIC_PILOT_CODE,
     studioSessions:true,persistentData:Boolean(process.env.WHIZPIC_DATA_DIR),dataDirectory:resolve(process.env.WHIZPIC_DATA_DIR || 'data'),engine:apiKey ? createEngine(apiKey) : null,
     hourlyLimit:Number.isSafeInteger(limit) && limit>0 ? limit : 36

@@ -1,3 +1,5 @@
+import { guideVersion } from "./art-guide.mjs";
+import { portrait, acceptPortraits, approvedImages } from "./portraits.mjs";
 import { describeCast } from "./profiles.mjs";
 import {
   mkdir,
@@ -18,7 +20,7 @@ const requireField = (condition, message) => {
   if (!condition) throw new PilotError(message);
 };
 const indices = Array.from({ length: 13 }, (_, i) => i - 1);
-const checks = ["family", "eyes", "hair", "skin", "names"];
+const checks = ["family", "eyes", "hair", "skin", "names", "scene"];
 const consistent = (review) => review?.eyes && review.hair && review.skin;
 const money = (value) =>
   Number.isSafeInteger(value) && value >= 0 && value <= 100000000;
@@ -31,6 +33,9 @@ export function proofScore(run) {
       reviewed: reviews.filter(Boolean).length,
       cover: Boolean(consistent(reviews[0])),
       recognized: reviews.every((r) => r?.family),
+      scene: reviews.every(
+        (r) => r?.scene === true || (!run.guide && r?.scene === undefined),
+      ),
       names: reviews.every((r) => r?.names),
     };
   });
@@ -45,7 +50,11 @@ export function proofScore(run) {
     all,
     visual,
     total,
-    ready: visual && Boolean(cost?.poses) && total <= cost.target,
+    ready:
+      visual &&
+      people.every((p) => p.scene) &&
+      Boolean(cost?.poses) &&
+      total <= cost.target,
   };
 }
 
@@ -91,6 +100,8 @@ function newProof(input) {
     created,
     expires: created + 7 * day,
     consentedAt: created,
+    guide: guideVersion,
+    portraits: [],
     revision: 1,
     usage: [],
     art: {},
@@ -124,6 +135,11 @@ function summary(run) {
     cost,
     consentedAt,
     style: brief.style,
+    guide: run.guide,
+    approvedAt: run.approvedAt,
+    textModel: run.textModel,
+    choice: run.choice,
+    portraits: run.portraits?.map((p) => p && { version: p.version }),
     error,
     generated: Object.keys(art).length,
     calls: usage.length,
@@ -156,6 +172,7 @@ function review(run, { index, reviews }) {
     throw new PilotError(
       "A capa já orientou o miolo. Crie uma nova prova para trocá-la.",
     );
+  run.cost = null;
   art.reviews = rows;
   art.reviewedAt = Date.now();
 }
@@ -168,11 +185,14 @@ function reconcile(run, { cost }) {
   requireField(
     ["text", "images", "extras", "target"].every((k) => money(cost?.[k])) &&
       cost.images > 0 &&
+      (!run.choice ||
+        cost.text + cost.extras >=
+          run.choice.primaryCost + run.choice.alternateCost) &&
       cost.target > 0 &&
       typeof cost.record === "string" &&
       cost.record.trim().length >= 3 &&
       cost.record.length <= 100,
-    "Informe custos, meta escrita e referência da conferência.",
+    "Confira os custos, incluindo ambos os roteiros quando comparados, a meta e a referência escrita.",
   );
   run.cost = {
     text: cost.text,
@@ -187,7 +207,7 @@ function reconcile(run, { cost }) {
 
 async function planProof(run, engine, update) {
   const profiles = await describeCast(run.brief, engine, update);
-  const { plan, editorNotes } =
+  const { plan, editorNotes, model } =
     run.product === "collection"
       ? { plan: collectionPlan(profiles[0]), editorNotes: [] }
       : await engine.plan(run.brief, update, null, true);
@@ -211,21 +231,42 @@ async function planProof(run, engine, update) {
     );
   run.plan = directed;
   run.notes = editorNotes;
+  run.textModel = model;
 }
 
 function checkTask(run, index) {
   if (index === -2) return requireField(!run.plan, "O roteiro já está pronto.");
+  if (index === -5)
+    return requireField(
+      run.plan &&
+        run.product === "custom" &&
+        !run.alternative &&
+        !run.art[-1] &&
+        !run.choice,
+      "Compare os roteiros antes da capa.",
+    );
+  if (index === -3 || index === -4)
+    return requireField(
+      run.plan && run.brief.characters[-3 - index] && !run.art[-1],
+      "Personagem inválido ou capa já gerada.",
+    );
   requireField(
     indices.includes(index) && run.plan,
     "Prepare o roteiro primeiro.",
   );
+  if (!run.approvedAt && !run.art[-1])
+    throw new PilotError("Aprove os retratos antes de gerar a capa.");
+  if (run.alternative && !run.choice)
+    throw new PilotError("Escolha o roteiro antes de gerar a capa.");
   if (index < 0)
     return requireField(
       Object.keys(run.art).length <= 1,
       "Capa já usada no miolo. Inicie outra prova.",
     );
   requireField(
-    run.art[-1]?.reviews?.every((r) => r.family && r.names && consistent(r)),
+    run.art[-1]?.reviews?.every(
+      (r) => r.family && r.names && (!run.guide || r.scene) && consistent(r),
+    ),
     "A família precisa reconhecer cada rosto e a equipe deve validar a capa.",
   );
 }
@@ -273,6 +314,41 @@ export function createProofs(directory, engine, reserve) {
     const { id, brief, plan } = run;
     const update = (label) => busy.set(id, label);
     if (index === -2) return planProof(run, engine, update);
+    if (index === -5) {
+      update("Preparando a segunda versão com o mesmo pedido");
+      const alt = await engine.comparePlan(brief, update);
+      const directed = directProof(alt.plan, plan.cast);
+      requireField(
+        directed.title.length <= 140 &&
+          alt.model !== run.textModel &&
+          directed.pages.length === 12 &&
+          directed.pages.every((p) =>
+            plan.cast.every((c) => containsName(p.body, c.name)),
+          ),
+        "Confira o segundo roteiro e os nomes.",
+      );
+      run.alternative = {
+        plan: directed,
+        notes: alt.editorNotes,
+        model: alt.model,
+      };
+      return;
+    }
+    if (index === -3 || index === -4) {
+      const slot = -3 - index;
+      const result = await portrait(
+        engine,
+        brief.characters[slot],
+        plan.cast[slot],
+        brief.style,
+        update,
+      );
+      run.portraits ??= [];
+      run.guide = guideVersion;
+      run.portraits[slot] = result;
+      delete run.approvedAt;
+      return;
+    }
     const cover = index === -1;
     const answer = await engine.illustration(
       {
@@ -280,6 +356,7 @@ export function createProofs(directory, engine, reserve) {
         plan,
         index,
         feedback,
+        portraits: run.guide ? approvedImages(run) : undefined,
         anchor: cover ? undefined : await media(id, run.art[-1].file),
       },
       update,
@@ -330,6 +407,8 @@ export function createProofs(directory, engine, reserve) {
       }
       return {
         ...summary(run),
+        portraits: run.portraits,
+        alternative: run.alternative,
         brief: run.brief,
         plan: run.plan,
         notes: run.notes,
@@ -387,7 +466,46 @@ export function createProofs(directory, engine, reserve) {
           });
         return { started: true };
       }
-      if (action === "review") review(run, input);
+      if (action === "approvePortraits") {
+        requireField(!run.art[-1], "A capa já usa estes retratos.");
+        run.approvedAt = acceptPortraits(
+          run.portraits,
+          input.versions,
+          run.brief.characters.length,
+        );
+      } else if (action === "choose") {
+        const { selected, record, primaryCost, alternateCost } = input;
+        requireField(
+          run.alternative &&
+            !run.choice &&
+            !run.art[-1] &&
+            ["A", "B"].includes(selected) &&
+            typeof record === "string" &&
+            record.trim().length >= 3 &&
+            record.length <= 100 &&
+            money(primaryCost) &&
+            money(alternateCost) &&
+            primaryCost > 0 &&
+            alternateCost > 0,
+          "Registre a escolha, os custos e a referência escrita.",
+        );
+        run.choice = {
+          selected,
+          record: record.trim(),
+          primary: run.textModel,
+          alternate: run.alternative.model,
+          primaryCost,
+          alternateCost,
+          at: Date.now(),
+        };
+        if (selected === "B") {
+          const { plan, notes, textModel: model } = run;
+          run.plan = run.alternative.plan;
+          run.notes = run.alternative.notes;
+          run.textModel = run.alternative.model;
+          run.alternative = { plan, notes, model };
+        }
+      } else if (action === "review") review(run, input);
       else if (action === "cost") reconcile(run, input);
       else throw new PilotError("Ação inválida.");
       run.revision++;

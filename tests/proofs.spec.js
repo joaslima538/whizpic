@@ -10,6 +10,7 @@ test("Marco 2 · capa bloqueia o miolo, revisão e relatório privados", async (
   const dataDirectory = await mkdtemp(join(tmpdir(), "whiz-m2-e2e-"));
   // A synthetic canvas exercises the real file picker, JPEG upload and layout.
   const engine = {
+    portrait: async (p) => p.photos[0],
     profile: async () => ({
       appearance: "Ficha de teste",
       signature: "Amostra sintética",
@@ -44,6 +45,13 @@ test("Marco 2 · capa bloqueia o miolo, revisão e relatório privados", async (
       }
     };
     await checkWidth();
+    await page.locator("[data-setup] summary").click();
+    await page.locator("[name=payment]").fill("2026-12-10");
+    await page.locator("[name=inputs]").fill("2026-12-11");
+    await page.getByText("Salvar conferência").click();
+    await expect(page.locator("[data-setup]")).toContainText("M2 · 18/12/2026");
+    await checkWidth();
+    await page.locator("[data-setup] summary").click();
     await page.locator("[name=product]").selectOption("custom");
     await expect(page.getByText("Segundo personagem")).toBeVisible();
     await page.locator("[name=product]").selectOption("collection");
@@ -53,16 +61,18 @@ test("Marco 2 · capa bloqueia o miolo, revisão e relatório privados", async (
       c.width = c.height = 500;
       return c.toDataURL("image/jpeg").split(",")[1];
     });
-    await page
-      .locator("[name=photos0]")
-      .setInputFiles({
-        name: "teste.jpg",
-        mimeType: "image/jpeg",
-        buffer: Buffer.from(file, "base64"),
-      });
+    await page.locator("[name=photos0]").setInputFiles({
+      name: "teste.jpg",
+      mimeType: "image/jpeg",
+      buffer: Buffer.from(file, "base64"),
+    });
     await page.locator("[name=consent]").check();
     await page.getByText("Salvar amostra").click();
     await page.getByText("Verificar fotos e preparar roteiro").click();
+    await expect(page.getByText("Gerar capa")).toHaveCount(0);
+    await page.getByText("Gerar retrato de João").click();
+    await page.locator("[data-portraits] input").check();
+    await page.getByText("Aprovar retratos").click();
     await page.getByText("Gerar capa").click();
     const review = page.locator("[data-review]");
     await expect(review).toBeVisible();
@@ -88,6 +98,10 @@ test("Marco 2 · capa bloqueia o miolo, revisão e relatório privados", async (
     await expect(page.getByText("Baixar livro PDF")).toBeVisible({
       timeout: 35000,
     });
+    await expect(page.locator(".proof-scene h2")).toContainText("Página 12");
+    await page.getByText("Comparar todas as cenas").click();
+    await expect(page.locator(".proof-tile img")).toHaveCount(13);
+    await page.locator(".proof-tile").last().click();
     await expect(page.locator(".proof-scene h2")).toContainText("Página 12");
     const pdf = page.waitForEvent("download");
     await page.getByText("Baixar livro PDF").click();

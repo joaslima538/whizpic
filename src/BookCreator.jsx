@@ -27,7 +27,7 @@ const shelf = [
   { key: "concha", title: "A Concha das Estrelas", cover: "/cast/0-3-0.webp" },
   ...books.map((b) => ({ ...b, key: "shelf-" + b.id })),
 ];
-const person = () => ({ name: "", photo: "", file: null });
+const person = () => ({ name: "", photo: "", angle: "", file: null });
 const discard = (id) =>
   id &&
   platformAPI("pilot/jobs/" + id, { method: "DELETE", keepalive: true }).catch(
@@ -42,7 +42,7 @@ function Character({ value, update, initial, second = false, children }) {
     if (!file) return;
     const current = ++token.current;
     fail("");
-    update({ file: null, photo: "" });
+    update({ file: null, photo: "", angle: "", loading: false });
     try {
       const photo = await preparePhoto(file);
       if (token.current === current) update({ file, photo });
@@ -115,6 +115,55 @@ function Character({ value, update, initial, second = false, children }) {
           </div>
         </div>
       )}
+      {value.photo && !crop && (
+        <div className="makerAngle">
+          {value.angle ? (
+            <>
+              <img src={value.angle} alt="Outro ângulo" />
+              <button
+                type="button"
+                className="text"
+                onClick={() => update({ angle: "" })}
+              >
+                Remover outra foto
+              </button>
+            </>
+          ) : (
+            <label className="makerFile">
+              + Adicionar outro ângulo (opcional)
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                aria-label={
+                  second
+                    ? "Outro ângulo do acompanhante"
+                    : "Outro ângulo da criança"
+                }
+                onChange={async (e) => {
+                  const file = e.target.files[0];
+                  if (!file) return;
+                  e.target.value = "";
+                  const current = ++token.current;
+                  fail("");
+                  update({ loading: true });
+                  try {
+                    const angle = await preparePhoto(file);
+                    if (current === token.current) update({ angle });
+                  } catch (err) {
+                    if (current === token.current) fail(err.message);
+                  } finally {
+                    if (current === token.current) update({ loading: false });
+                  }
+                }}
+              />
+            </label>
+          )}
+          <small>
+            Use uma foto da mesma pessoa, levemente de lado, para ajudar nas
+            cenas de perfil.
+          </small>
+        </div>
+      )}
       {error && <p role="alert">{error}</p>}
     </div>
   );
@@ -143,6 +192,9 @@ export default function BookCreator({
   const [status, progress] = useState(""),
     [error, fail] = useState(""),
     [saved, mark] = useState(!!initial.saved);
+  const [portraits, setPortraits] = useState(null);
+  const [approved, approve] = useState([]);
+  const cast = story === "custom" && other ? [child, other] : [child];
   const [compare, toggle] = useState(false);
   const [offline, reconnect] = useState(false);
   const panel = useRef(),
@@ -171,6 +223,8 @@ export default function BookCreator({
   function reset() {
     stop();
     show(null);
+    setPortraits(null);
+    approve([]);
     turn(0);
     toggle(false);
     mark(false);
@@ -189,7 +243,7 @@ export default function BookCreator({
     allow(false);
     fail("");
   }
-  async function run(mode) {
+  async function run(mode, person) {
     if (status) return;
     const control = new AbortController();
     request.current = control;
@@ -202,11 +256,12 @@ export default function BookCreator({
     reconnect(false);
     scroll();
     try {
-      if (mode === "cover") {
+      if (mode === "start") {
         await platformAPI("pilot/status", { signal });
-        const characters = (custom && other ? [child, other] : [child]).map(
-          (p) => ({ name: p.name.trim(), photos: [p.photo] }),
-        );
+        const characters = cast.map((p) => ({
+          name: p.name.trim(),
+          photos: [p.photo, p.angle].filter(Boolean),
+        }));
         const { id } = await post("pilot/book", {
           story,
           idea: custom ? idea : undefined,
@@ -220,6 +275,15 @@ export default function BookCreator({
         }
         job.current = id;
       }
+      if (mode === "retry")
+        await post("pilot/jobs/" + job.current + "/portrait", {
+          person,
+          version: portraits[person].version,
+        });
+      if (mode === "cover")
+        await post("pilot/jobs/" + job.current + "/cover", {
+          versions: portraits.map((p) => p.version),
+        });
       if (mode === "pages")
         await post("pilot/jobs/" + job.current + "/pages", { approved: true });
       let failures = 0;
@@ -237,6 +301,12 @@ export default function BookCreator({
           continue;
         }
         if (signal.aborted) return;
+        if (response.portraits) {
+          setPortraits(response.portraits);
+          approve((old) =>
+            old.filter((v) => response.portraits.some((p) => p.version === v)),
+          );
+        }
         if (response.result?.cover) {
           const { cover, title } = response.result;
           const art = await composeCover(cover, title);
@@ -249,6 +319,7 @@ export default function BookCreator({
             pages: [],
             style: "Realismo",
           };
+          setPortraits(null);
           show(result);
         }
         if (response.result?.pages.length) {
@@ -277,6 +348,8 @@ export default function BookCreator({
       if (e.status === 404 || e.status === 401) {
         job.current = null;
         show(null);
+        setPortraits(null);
+        approve([]);
         turn(0);
         toggle(false);
       } else if (job.current && !e.status) reconnect(true);
@@ -304,7 +377,7 @@ export default function BookCreator({
     }
   }
   const pending = status || offline;
-  const step = complete ? 3 : book ? 2 : 1;
+  const step = complete ? 4 : book ? 3 : portraits ? 2 : 1;
   return (
     <section
       id="criar"
@@ -322,8 +395,10 @@ export default function BookCreator({
               {complete
                 ? "Sua história ganhou vida!"
                 : book
-                  ? "É esse o rostinho?"
-                  : "Vamos criar seu livro?"}
+                  ? "Gostou da capa?"
+                  : portraits
+                    ? "É esse o rostinho?"
+                    : "Vamos criar seu livro?"}
             </h2>
           </div>
           <button className="round" aria-label="Fechar criação" onClick={close}>
@@ -331,7 +406,7 @@ export default function BookCreator({
           </button>
         </div>
         <ol className="makerSteps">
-          {["Foto e história", "Capa", "Duas páginas"].map((s, i) => (
+          {["Foto", "Rosto", "Capa", "Páginas"].map((s, i) => (
             <li
               key={s}
               aria-current={step === i + 1 ? "step" : undefined}
@@ -342,9 +417,28 @@ export default function BookCreator({
             </li>
           ))}
         </ol>
-        <div className={"makerGrid" + (book ? " hasBook" : "")}>
+        <div className={"makerGrid" + (book || portraits ? " hasBook" : "")}>
           <div className="makerStage">
-            {book ? (
+            {portraits ? (
+              <div className="portraitPairs">
+                {portraits.map((p, i) => (
+                  <div className="portraitPair" key={p.version}>
+                    <strong>{cast[i].name}</strong>
+                    <figure>
+                      <img
+                        src={cast[i].photo}
+                        alt={"Foto de " + cast[i].name}
+                      />
+                      <figcaption>Foto original</figcaption>
+                    </figure>
+                    <figure>
+                      <img src={p.image} alt={"Retrato de " + cast[i].name} />
+                      <figcaption>Personagem</figcaption>
+                    </figure>
+                  </div>
+                ))}
+              </div>
+            ) : book ? (
               <div className="makerSpread" key={page + "-" + compare}>
                 <img
                   src={compare ? child.photo : scene?.image || book.cover}
@@ -392,11 +486,54 @@ export default function BookCreator({
             )}
           </div>
           <div className="makerControls">
-            {!book && !pending && (
+            {portraits && !pending && (
+              <>
+                <h3>Antes de abrir o livro…</h3>
+                <p>
+                  Compare o formato do rosto, os olhos, o sorriso e o cabelo.
+                  Vamos usar cada foto e o retrato aprovado como referência para
+                  a capa e as páginas.
+                </p>
+                {portraits.map(({ version, retried }, i) => (
+                  <div className="portraitAction" key={version}>
+                    <label className="permission">
+                      <input
+                        type="checkbox"
+                        checked={approved.includes(version)}
+                        onChange={(e) =>
+                          approve(
+                            e.target.checked
+                              ? [...approved, version]
+                              : approved.filter((v) => v !== version),
+                          )
+                        }
+                      />
+                      <span>Reconheço {cast[i].name} e aprovo o retrato</span>
+                    </label>
+                    {!retried && (
+                      <button className="text" onClick={() => run("retry", i)}>
+                        <RefreshCw size={14} /> Refazer retrato de{" "}
+                        {cast[i].name}
+                      </button>
+                    )}
+                  </div>
+                ))}
+                <button
+                  className="primary"
+                  disabled={
+                    !portraits.every((p) => approved.includes(p.version))
+                  }
+                  onClick={() => run("cover")}
+                >
+                  Gerar minha capa <ArrowRight size={17} />
+                </button>
+              </>
+            )}
+            {!book && !portraits && !pending && (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  run("cover");
+                  run("start");
                 }}
               >
                 <div className="makerModes">
@@ -509,13 +646,21 @@ export default function BookCreator({
                   />
                   <span>
                     Sou responsável ou tenho autorização dos responsáveis.
-                    Autorizo o envio dos dados e fotos à OpenAI para criar esta
-                    prévia.
+                    Autorizo o uso dos dados e das fotos para criar os retratos
+                    e a prévia.
                   </span>
                 </label>
+                <details className="makerPrivacy">
+                  <summary>Quem processa as fotos?</summary>
+                  Enviamos os dados e as imagens à OpenAI para criar a história
+                  e as ilustrações. A prévia expira no servidor após 20 minutos
+                  sem geração. Salvar em Meus livros guarda o texto e as
+                  ilustrações neste navegador.
+                </details>
                 <button
                   className="primary"
                   disabled={
+                    cast.some((p) => p.loading) ||
                     !consent ||
                     !child.photo ||
                     !child.name.trim() ||
@@ -523,11 +668,11 @@ export default function BookCreator({
                   }
                 >
                   <Sparkles size={19} />
-                  Gerar minha capa
+                  Criar personagem
                 </button>
                 <small>
-                  Sem cadastro. Confira a capa antes de ilustrar as duas
-                  primeiras páginas. A semelhança pode variar.
+                  Sem cadastro. Aprove o rosto e a capa antes de ilustrar as
+                  duas primeiras páginas. A semelhança pode variar.
                 </small>
               </form>
             )}
@@ -600,7 +745,7 @@ export default function BookCreator({
                 Retomar prévia
               </button>
             )}
-            {(book || pending) && (
+            {(book || portraits || pending) && (
               <button className="makerReset" onClick={reset}>
                 <RefreshCw size={15} />
                 {pending

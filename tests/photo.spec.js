@@ -237,7 +237,7 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e histórico l
     await expect(form.getByAltText("Foto selecionada")).toBeVisible();
     await form.getByLabel("Nome da criança").fill("Luísa");
     await form.getByLabel("Escolha a história").selectOption("shelf-1");
-    await expect(form.getByText("Gerar minha capa")).toBeDisabled();
+    await expect(form.getByText("Criar personagem")).toBeDisabled();
     await form.getByRole("checkbox").check();
     for (const width of [320, 390, 1366]) {
       await page.setViewportSize({ width, height: 860 });
@@ -249,10 +249,15 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e histórico l
         path: testInfo.outputPath("form-" + width + ".png"),
       });
     }
+    await form.getByText("Criar personagem").click();
+    await expect(form.getByText("Gerar minha capa")).toBeDisabled();
+    await form.getByRole("checkbox").check();
+    await page.setViewportSize({ width: 390, height: 850 });
+    await form.screenshot({ path: testInfo.outputPath("portrait.png") });
     await form.getByText("Gerar minha capa").click();
     const approve = form.getByText("Aprovar capa e gerar 2 páginas");
     await expect(approve).toBeVisible({ timeout: 15000 });
-    expect(edits).toHaveLength(1);
+    expect(edits).toHaveLength(2);
     const cover = await form.locator(".makerSpread img").getAttribute("src");
     await expect(form.locator("h3")).toContainText(
       "Luísa em O Vale dos Dinossauros",
@@ -261,9 +266,9 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e histórico l
     await expect(form.getByText("Salvar em Meus livros")).toBeVisible({
       timeout: 15000,
     });
-    expect(edits).toHaveLength(3);
-    for (const edit of edits.slice(1)) {
-      expect(edit.getAll("image[]")).toHaveLength(2);
+    expect(edits).toHaveLength(4);
+    for (const edit of edits.slice(2)) {
+      expect(edit.getAll("image[]")).toHaveLength(3);
       expect(edit.get("quality")).toBe("high");
       expect(edit.get("input_fidelity")).toBe("high");
     }
@@ -298,8 +303,70 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e histórico l
     await page.getByText("Para Luísa").click();
     await form.getByText("Página 1", { exact: true }).click();
     await expect(form.locator(".makerSpread")).toContainText("Luísa achou");
-    expect(edits).toHaveLength(3);
+    expect(edits).toHaveLength(4);
     expect(errors).toEqual([]);
+  } finally {
+    await stop();
+  }
+});
+
+test("Dois personagens · ângulo extra, aprovação independente e troca de um retrato", async ({
+  page,
+}) => {
+  const totals = [];
+  const stop = await visit(page, async (url, { body }) => {
+    if (url.endsWith("/images/edits")) {
+      totals.push(body.getAll("image[]").length);
+      const data = await body.get("image[]").arrayBuffer();
+      return Response.json({
+        data: [{ b64_json: Buffer.from(data).toString("base64") }],
+      });
+    }
+    const profile = {
+      usable: true,
+      issue: "",
+      appearance: "Olhos castanhos",
+      signature: "Cachos",
+    };
+    return Response.json({
+      output: [
+        { content: [{ type: "output_text", text: JSON.stringify(profile) }] },
+      ],
+    });
+  });
+  try {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await choose(page, "Enviar foto", "public/art/portrait-0.webp");
+    const form = page.locator("#criar");
+    await form.getByText("Crie do Zero", { exact: true }).click();
+    await form
+      .locator("textarea")
+      .fill("Uma aventura na praia em busca de uma concha.");
+    await form.getByLabel("Nome da criança").fill("Lia");
+    await form
+      .getByLabel("Outro ângulo da criança")
+      .setInputFiles("public/art/hero-realista.webp");
+    await form.getByText(/Incluir outro/).click();
+    await form.getByLabel("Nome do acompanhante").fill("Theo");
+    await form
+      .getByLabel("Foto do acompanhante")
+      .setInputFiles("public/art/portrait-1.webp");
+    await expect(form.getByAltText("Foto do acompanhante")).toBeVisible();
+    await form.getByRole("checkbox").check();
+    await form.getByText("Criar personagem").click();
+    const approve = form.getByText("Gerar minha capa");
+    await form.getByLabel(/Reconheço Lia/).check();
+    await expect(approve).toBeDisabled();
+    await form.getByLabel(/Reconheço Theo/).check();
+    await expect(approve).toBeEnabled();
+    await form.getByText("Refazer retrato de Theo").click();
+    await expect(form.getByLabel(/Reconheço Theo/)).not.toBeChecked();
+    await expect(form.getByLabel(/Reconheço Lia/)).toBeChecked();
+    await expect(approve).toBeDisabled();
+    expect(totals).toEqual([2, 1, 1]);
+    expect(
+      await page.evaluate(() => document.body.scrollWidth),
+    ).toBeLessThanOrEqual(320);
   } finally {
     await stop();
   }

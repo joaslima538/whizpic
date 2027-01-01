@@ -361,7 +361,7 @@ export default function PhotoPreview({
       if (control.signal.aborted) return;
       const message =
         err.status === 503
-          ? "A geração com IA está indisponível agora. Tente novamente mais tarde."
+          ? "A geração de imagens está indisponível agora. Tente novamente mais tarde."
           : err.status
             ? err.message
             : "A conexão foi interrompida. Confira a internet e tente novamente.";

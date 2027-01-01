@@ -29,6 +29,7 @@ export function trackCall(name, model) {
   state.entries.push(entry);
   return (response, result) => {
     entry.status = response.status;
+    entry.elapsedMs = Date.now() - entry.at;
     entry.requestId = response.headers.get("x-request-id");
     entry.model = result.model || model;
     entry.usage = result.usage ?? null;

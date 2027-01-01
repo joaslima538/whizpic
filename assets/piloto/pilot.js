@@ -143,7 +143,7 @@ function basic() {
       ${select('count','Tamanho do livro',b.count,[[4,'4 páginas + capa'],[6,'6 páginas + capa']])}
     </div>
     <details class="creative-details"><summary>Título e linguagem</summary><div class="pilot-form">
-      ${input('title','Título do livro <small>Opcional. A IA pode sugerir um.</small>',b.title,90,'placeholder="Ex. O mistério da estação azul"')}
+      ${input('title','Título do livro <small>Opcional. Podemos sugerir um.</small>',b.title,90,'placeholder="Ex. O mistério da estação azul"')}
       ${select('tone','Linguagem',b.tone,[['Infantil','Infantil'],['Poética','Poética'],['Educativa','Educativa']])}
     </div></details>
   </div>`;
@@ -165,7 +165,7 @@ function references() {
   </fieldset>`).join('')}
   ${draft.brief.characters.length<2?button('add-person','+ Adicionar segunda personagem',{secondary:true}):''}
   ${hasPhoto()?`<label class="inline-check"><input data-brief="consent" type="checkbox" ${draft.brief.consent?'checked':''}> Autorizo o envio dessas referências para geração deste livro e confirmo que sou responsável ou tenho autorização do responsável.</label>`:''}
-  <p class="hint">O piloto salva referências no navegador. Ao gerar, elas são enviadas ao provedor de IA para processar o pedido. Você pode removê-las a qualquer momento.</p></div>`;
+  <p class="hint">O piloto salva referências no navegador. Ao gerar, elas são enviadas à OpenAI para processar o pedido. Você pode removê-las a qualquer momento.</p></div>`;
 }
 
 function storyPlan() {
@@ -175,7 +175,7 @@ function storyPlan() {
   return `<div class="pilot-plan-head">
       <h3>${esc(plan.title)}</h3><p>${esc(plan.synopsis)}</p><p><strong>Direção visual</strong> · ${esc(plan.styleGuide)}</p>
       ${plan.cast.map(person=>`<p><strong>${esc(person.name)}</strong> · ${esc(person.role)}. ${esc(person.signature)}</p>`).join('')}
-      ${draft.editorNotes.length?`<details><summary>Apontamentos da revisão da IA</summary><ul>${draft.editorNotes.map(entry=>`<li>${entry.page>0?'Página '+Number(entry.page)+' · ':''}${esc(entry.issue)}</li>`).join('')}</ul></details>`:''}
+      ${draft.editorNotes.length?`<details><summary>Apontamentos da revisão</summary><ul>${draft.editorNotes.map(entry=>`<li>${entry.page>0?'Página '+Number(entry.page)+' · ':''}${esc(entry.issue)}</li>`).join('')}</ul></details>`:''}
     </div>
     <div class="pilot-plan">${cover?`<details><summary>Direção da capa</summary>
       <div class="pilot-form">${fields.slice(2).map(([name,label,limit])=>`<label>${label}<textarea data-cover="${name}" rows="2" maxlength="${limit}">${esc(cover[name])}</textarea></label>`).join('')}</div></details>`:''}${plan.pages.map((page,index)=>`<details ${index===0?'open':''}><summary>${index+1}. <span data-heading="${index}">${esc(page.heading)}</span></summary>
@@ -618,7 +618,7 @@ async function operation(task) {
   busy=true;
   creationError='';
   render();
-  notice(draft.step===3?'':'Enviando para a IA…',false,true);
+  notice(draft.step===3?'':'Preparando a história…',false,true);
   try {
     await task();
     notice(draft.assembly && validCover() && !draft.approved[-1] ? '' : 'Etapa concluída.');

@@ -43,8 +43,11 @@ export async function adminView(site,key,escape,mount,leave) {
   try { data=await platformAPI('admin/dashboard?days='+days); }
   catch(error) {
     if (!opening.isConnected) return;
+    const individual=error.status===401 && (await platformAPI('admin/session').catch(()=>({}))).twoFactor;
+    if (!opening.isConnected) return;
     opening.outerHTML=`<main class="admin-login" id="main"><section>${brand}<h1>Administração</h1>
-      ${error.status===401?`<form data-login><label>Código administrativo<input type="password" name="code" autocomplete="current-password" required></label>
+      ${error.status===401?`<form data-login>${individual?'<label>Usuário<input name="user" autocomplete="username" required></label>':''}<label>Código administrativo<input type="password" name="code" autocomplete="current-password" required></label>
+      ${individual?'<label>Autenticador<input name="token" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>':''}
       <button class="btn">Entrar no painel</button><p data-feedback role="alert"></p></form>`:`<p role="alert">${escape(error.message)}</p>`}
       <a href="#/home" class="text-link">Voltar ao estúdio</a></section></main>`;
     const form=site.querySelector('[data-login]');
@@ -53,7 +56,7 @@ export async function adminView(site,key,escape,mount,leave) {
       const button=form.querySelector('button');
       button.disabled=true;
       try {
-        await platformAPI('admin/session',{method:'POST',body:JSON.stringify({code:new FormData(form).get('code')})});
+        await platformAPI('admin/session',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(form)))});
         if (form.isConnected) adminView(site,key,escape,mount,leave);
       } catch(error) {
         form.querySelector('[data-feedback]').textContent=error.message;

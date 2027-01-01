@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createPilotServer } from "./index.mjs";
-import { makeCover, prepareBook } from "./book-preview.mjs";
+import { makeCover, makePortraits, prepareBook } from "./book-preview.mjs";
 import { collectionPlan } from "./proof-story.mjs";
 
 const first = { name: "Ana", photos: ["data:image/jpeg;base64,/9j/2Q=="] };
@@ -62,6 +62,7 @@ test("criação pública exige autorização, aceita apenas o elenco do produto 
     await assert.rejects(prepareBook({ ...input, ...invalid }, {}));
   }
   const engine = {
+    portrait: async (p) => "portrait " + p.name,
     profile: async () => ({
       appearance: "cabelo castanho",
       signature: "sardas",
@@ -71,7 +72,7 @@ test("criação pública exige autorização, aceita apenas o elenco do produto 
       assert.equal(brief.style, "realista");
       assert.equal(brief.count, plan.pages.length);
       assert.ok(plan.pages.slice(0, 2).every((p) => p.body.includes("Ana")));
-      return { image: "Capa" };
+      return { image: "Capa", critical: false };
     },
   };
   for (const story of [
@@ -82,6 +83,13 @@ test("criação pública exige autorização, aceita apenas o elenco do produto 
       { ...input, story, characters: [first], style: "digital" },
       null,
     );
+    await makePortraits(
+      prepared,
+      engine,
+      () => {},
+      new AbortController().signal,
+    );
+    prepared.approvedAt = Date.now();
     const result = await makeCover(
       prepared,
       engine,
@@ -97,6 +105,7 @@ test("livro público é privado por sessão, exige aprovação e retoma só a ce
   const calls = [];
   let fail = true;
   const engine = {
+    portrait: async (p) => "portrait " + p.name,
     profile: async () => ({
       appearance: "cabelo castanho",
       signature: "sardas",
@@ -110,12 +119,13 @@ test("livro público é privado por sessão, exige aprovação e retoma só a ce
       return { plan };
     },
     illustration: async (
-      { index, plan, anchor, brief },
+      { index, plan, anchor, brief, portraits },
       update,
       source,
       proof,
     ) => {
       assert.equal(proof, true);
+      assert.deepEqual(portraits, ["portrait Ana", "portrait Isa"]);
       assert.deepEqual(
         plan.cast.map((p) => p.name),
         ["Ana", "Isa"],
@@ -127,7 +137,7 @@ test("livro público é privado por sessão, exige aprovação e retoma só a ce
         fail = false;
         throw Error("provider failure");
       }
-      return { image: "art" + index };
+      return { image: "art" + index, critical: false };
     },
   };
   const { dir, visitor } = await service(t, engine);
@@ -144,6 +154,38 @@ test("livro público é privado por sessão, exige aprovação e retoma só a ce
     }
     assert.fail("Tarefa não terminou");
   };
+  const refs = await poll();
+  assert.equal(refs.state, "portraits");
+  assert.deepEqual(calls, []);
+  const versions = refs.portraits.map((p) => p.version);
+  assert.equal((await other(path + "/cover", post({ versions }))).status, 404);
+  assert.equal(
+    (await api(path + "/pages", post({ approved: true }))).status,
+    409,
+  );
+  assert.equal(
+    (await api(path + "/cover", post({ versions: versions.slice(0, 1) })))
+      .status,
+    400,
+  );
+  assert.equal(
+    (await api(path + "/portrait", post({ person: 1, version: versions[1] })))
+      .status,
+    202,
+  );
+  const updated = await poll();
+  assert.equal(updated.portraits[0].version, versions[0]);
+  assert.notEqual(updated.portraits[1].version, versions[1]);
+  assert.equal((await api(path + "/cover", post({ versions }))).status, 400);
+  assert.equal(
+    (
+      await api(
+        path + "/cover",
+        post({ versions: updated.portraits.map((p) => p.version) }),
+      )
+    ).status,
+    202,
+  );
   const cover = await poll();
   assert.equal(cover.state, "cover");
   assert.deepEqual(calls, [-1]);
@@ -182,4 +224,32 @@ test("livro público é privado por sessão, exige aprovação e retoma só a ce
       await readFile(join(dir, file), "utf8"),
       /base64|castelo|Ana|Isa/,
     );
+});
+
+test("prévia não aprova imagem com alerta crítico ou conferência indisponível", async () => {
+  const engine = {
+    profile: async () => ({}),
+    portrait: async () => "portrait",
+    illustration: async () => ({ critical: false, image: "cover" }),
+  };
+  const book = await prepareBook({
+    ...input,
+    story: "concha",
+    characters: [first],
+  });
+  const signal = new AbortController().signal;
+  const update = () => {};
+  await makePortraits(book, engine, update, signal);
+  await assert.rejects(makeCover(book, engine, update, signal), /retratos/);
+  book.approvedAt = Date.now();
+  const result = await makeCover(book, engine, update, signal);
+  const { makePages } = await import("./book-preview.mjs");
+  for (const critical of [null, true]) {
+    engine.illustration = async () => ({ critical, image: "invalid" });
+    await assert.rejects(
+      makePages(book, result, engine, update, signal),
+      /conferência/,
+    );
+    assert.equal(result.pages.length, 0);
+  }
 });

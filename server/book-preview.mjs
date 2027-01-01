@@ -1,6 +1,7 @@
 import { books, personalize, sampleBook } from "../src/books.js";
 import { PilotError, validateBrief, containsName } from "./engine.mjs";
 import { collectionPlan, directProof } from "./proof-story.mjs";
+import { portrait, approvedImages } from "./portraits.mjs";
 import { describeCast } from "./profiles.mjs";
 
 // The quick shelf has four fixed paragraphs per book. Use its actual text
@@ -140,30 +141,61 @@ export async function prepareBook(input, catalog) {
   return { brief, story, source };
 }
 
-export async function makeCover(book, engine, update, signal) {
-  const { brief, story, source } = book;
-  const cast = await describeCast(brief, engine, update);
-  signal.throwIfAborted();
-  let plan;
-  if (story === "concha") plan = collectionPlan(cast[0]);
-  else if (story.startsWith("shelf-"))
-    plan = shelfPlan(Number(story.slice(6)), cast[0], brief.readingAge);
-  else {
-    update("Escrevendo a história");
-    ({ plan } = await engine.plan(brief, update, source, true));
+export async function makePortraits(book, engine, update, signal, retry) {
+  const { brief } = book;
+  book.cast ??= await describeCast(brief, engine, update);
+  book.portraits ??= [];
+  for (const [i, person] of brief.characters.entries()) {
+    if (retry !== undefined && retry !== i) continue;
+    signal.throwIfAborted();
+    book.portraits[i] = await portrait(
+      engine,
+      person,
+      book.cast[i],
+      brief.style,
+      update,
+    );
   }
-  delete book.source;
-  book.plan = directProof(plan, cast);
-  if (cast.length === 1 && !containsName(book.plan.title, cast[0].name))
-    book.plan.title = cast[0].name + " • " + book.plan.title;
-  if (book.plan.title.length > 140)
-    throw new PilotError("O título ficou longo demais. Tente novamente.");
+}
+
+function verified(answer) {
+  if (answer.critical !== false)
+    throw new PilotError(
+      "A ilustração não passou pela conferência visual. Tente novamente ou escolha uma foto com boa luz.",
+    );
+  return answer.image;
+}
+
+export async function makeCover(book, engine, update, signal) {
+  const { brief, story, source, cast } = book;
+  const portraits = approvedImages(book);
+  if (!book.plan) {
+    signal.throwIfAborted();
+    let plan;
+    if (story === "concha") plan = collectionPlan(cast[0]);
+    else if (story.startsWith("shelf-"))
+      plan = shelfPlan(Number(story.slice(6)), cast[0], brief.readingAge);
+    else {
+      update("Escrevendo a história");
+      ({ plan } = await engine.plan(brief, update, source, true));
+    }
+    book.plan = directProof(plan, cast);
+    if (cast.length === 1 && !containsName(book.plan.title, cast[0].name))
+      book.plan.title = cast[0].name + " • " + book.plan.title;
+    if (book.plan.title.length > 140) {
+      delete book.plan;
+      throw new PilotError("O título ficou longo demais. Tente novamente.");
+    }
+    delete book.source;
+  }
   signal.throwIfAborted();
-  const { image } = await engine.illustration(
-    { brief, plan: book.plan, index: -1 },
-    update,
-    null,
-    true,
+  const image = verified(
+    await engine.illustration(
+      { brief, plan: book.plan, portraits, index: -1 },
+      update,
+      null,
+      true,
+    ),
   );
   return { title: book.plan.title, cover: image, pages: [] };
 }
@@ -172,11 +204,19 @@ export async function makePages(book, result, engine, update, signal) {
   const { brief, plan } = book;
   for (let index = result.pages.length; index < 2; index++) {
     signal.throwIfAborted();
-    const { image } = await engine.illustration(
-      { brief, plan, index, anchor: result.cover },
-      update,
-      null,
-      true,
+    const image = verified(
+      await engine.illustration(
+        {
+          brief,
+          plan,
+          index,
+          portraits: approvedImages(book),
+          anchor: result.cover,
+        },
+        update,
+        null,
+        true,
+      ),
     );
     const { heading, body } = plan.pages[index];
     result.pages.push({ image, heading, body });

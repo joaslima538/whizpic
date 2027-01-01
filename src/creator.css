@@ -425,3 +425,85 @@
     overflow-wrap: anywhere;
   }
 }
+.portraitPairs {
+  display: grid;
+  width: 100%;
+  gap: 20px;
+}
+.portraitPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+.portraitPair strong {
+  grid-column: span 2;
+  font: 22px var(--title);
+  overflow-wrap: anywhere;
+}
+.portraitPair figure {
+  margin: 0;
+  padding: 6px 6px 9px;
+  background: white;
+  border-radius: 18px;
+  box-shadow: 0 7px 20px #3814581c;
+}
+.portraitPair figure:last-child {
+  color: #6325cd;
+  transform: rotate(2deg);
+}
+.portraitPair img {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 13px;
+  object-fit: contain;
+  background: #fbf6ff;
+}
+.portraitPair figcaption {
+  font-size: 14px;
+  font-weight: 900;
+}
+.portraitAction {
+  background: #f7f2ff;
+  border-radius: 16px;
+  padding: 14px;
+  overflow-wrap: anywhere;
+}
+.portraitAction .text {
+  margin-top: 12px;
+}
+.makerAngle {
+  display: flex;
+  gap: 6px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.makerAngle img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+.makerAngle .makerFile,
+.makerPrivacy summary {
+  color: #5c2bbb;
+  font-weight: 800;
+  font-size: 14px;
+  cursor: pointer;
+}
+.makerPrivacy {
+  font-size: 14px;
+}
+@media (max-width: 380px) {
+  .makerSteps li {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .makerSteps b {
+    width: 18px;
+    height: 18px;
+  }
+  .makerSteps {
+    gap: 2px;
+  }
+}
