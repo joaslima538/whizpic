@@ -1,3 +1,4 @@
+import {mountEditions} from "./editions.js";
 import {mountQueue} from "./queue.js";
 import {mountProofs} from './proofs.js';
 import {platformAPI,saveCollection} from './studio.js';
@@ -139,7 +140,7 @@ export async function adminView(site,key,escape,mount,leave) {
     if (key==='overview') host.innerHTML=overview();
     if (key==='users') host.innerHTML=`<div class="admin-single-chart">${chart('Sessões por dia','sessions')}</div>${userTable()}`;
     if (key==='production') host.innerHTML=`<div class="admin-single-chart">${chart('Tarefas por dia','completed','failed')}</div>${jobsTable()}`;
-    if (key==='collections') host.innerHTML=collections();
+    if (key==='collections') {host.innerHTML=collections();mountEditions(host,refresh,escape);}
     if (key==='settings') host.innerHTML=`<section class="admin-card"><h2>Serviços</h2><dl class="admin-settings">
       <div><dt>Motor de IA</dt><dd><span class="admin-pill ${data.engineReady?'good':'bad'}">${data.engineReady?'Configurado':'Indisponível'}</span></dd></div>
       <div><dt>Tarefas em andamento</dt><dd>${data.running}</dd></div><div><dt>Limite global por hora</dt><dd>${data.hourlyLimit}</dd></div>

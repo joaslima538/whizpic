@@ -52,7 +52,7 @@ test("Whiz • conversa salva com autorização, quatro fotos e troca na mesma p
     await page.goto(url + "#criar");
     const form = page.locator("#criar");
     await form.getByText("Ler a história completa").click();
-    await expect(form.locator(".readFirst p")).toHaveCount(4);
+    await expect(form.locator(".readFirst p")).toHaveCount(12);
     await form.getByText("Crie do Zero", { exact: true }).click();
     await form.getByText("Conversar com a Whiz").click();
     const chat = form.locator(".whizChat");
@@ -203,6 +203,101 @@ test("E3 • painel publica a capa e a sinopse e ajusta o limite de gerações",
       /^data:image\/jpeg/,
     );
     await expect(card.getByText("Ver PDF")).toHaveAttribute("href", /\/pdf$/);
+  } finally {
+    server.closeAllConnections();
+    await new Promise((r) => server.close(r));
+    await rm(directory, { recursive: true, force: true, maxRetries: 3 });
+  }
+});
+
+test("E4 • publicar uma edição de dois personagens e ler a versão personalizada", async ({
+  page,
+}) => {
+  const directory = await mkdtemp(join(tmpdir(), "wp-e4-admin-"));
+  const { default: sharp } = await import("sharp");
+  const art =
+    "data:image/jpeg;base64," +
+    (
+      await sharp("public/cast/0-0-0.webp").resize(120).jpeg().toBuffer()
+    ).toString("base64");
+  const server = createPilotServer({
+    dataDirectory: directory,
+    adminCode: "local-e4-admin",
+    studioSessions: true,
+    engine: {
+      plan: async () => ({
+        plan: {
+          title: "O quintal de Nina",
+          synopsis: "Nina e Tom aprendem a voar.",
+          pages: Array.from({ length: 12 }, (_, i) => ({
+            body: "Nina e Tom saltam " + (i + 1) + " vezes.",
+            setting: "Jardim",
+            wardrobe: "Botas",
+            action: "Pular",
+          })),
+        },
+      }),
+      illustration: async () => ({ image: art, critical: false }),
+    },
+  });
+  try {
+    await server.storageReady;
+    await new Promise((r) => server.listen(0, "127.0.0.1", r));
+    const url = "http://127.0.0.1:" + server.address().port + "/";
+    await page.goto(url + "#/admin/collections");
+    await page.getByLabel("Código administrativo").fill("local-e4-admin");
+    await page.getByText("Entrar no painel").click();
+    const editor = page.locator(".editionDesk");
+    await editor.locator("summary").click();
+    await editor.locator("[name=roles]").fill("Nina, Tom");
+    await editor
+      .locator("[name=idea]")
+      .fill("Dois amigos querem voar ao redor do jardim.");
+    page.on("dialog", (d) => d.accept());
+    await editor.locator("[data-plan]").click();
+    await expect(editor.locator("[name=body]")).toHaveValue(
+      "{1} e {2} saltam 1 vezes.",
+    );
+    await editor.locator("[name=body]").fill("{2} e {1} dão o primeiro salto.");
+    for (let i = 0; i <= 12; i++) {
+      await editor.locator("[name=scene]").selectOption(String(i));
+      await editor.locator("[data-generate]").click();
+      await expect(editor.locator("[data-count]")).toContainText(
+        i + 1 + "/13 artes",
+      );
+    }
+    await editor.getByRole("checkbox").check();
+    await editor.getByText("Publicar edição", { exact: true }).click();
+    await expect(editor.getByRole("status")).toContainText("Edição publicada");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(url);
+    await page
+      .locator("#estudio article")
+      .filter({ hasText: "O quintal de Nina" })
+      .getByText("Personalizar")
+      .click();
+    const form = page.locator("#criar");
+    await form
+      .locator(".makerPerson input:not([type=file])")
+      .first()
+      .fill("Clara");
+    await form
+      .locator(".extraCast input:not([type=file])")
+      .first()
+      .fill("Davi");
+    await form.locator(".readFirst summary").click();
+    await expect(form.locator(".readFirst p").first()).toHaveText(
+      "Davi e Clara dão o primeiro salto.",
+    );
+    await expect(form.locator(".readFirst p").last()).toHaveText(
+      "Clara e Davi saltam 12 vezes.",
+    );
+    await expect(form.getByText("Remover", { exact: true })).toHaveCount(0);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      ),
+    ).toBeLessThan(2);
   } finally {
     server.closeAllConnections();
     await new Promise((r) => server.close(r));

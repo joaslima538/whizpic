@@ -3,6 +3,9 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PilotError } from "./engine.mjs";
 
+import { approvedEdition, pilotEdition, editionPlan } from "./editions.mjs";
+import { fillNames } from "../src/volumes.js";
+import { volumePDF } from "./volume-pdf.mjs";
 const seed = [
   {
     id: "farol",
@@ -31,7 +34,7 @@ export function createCatalog(directory, root) {
     try {
       return JSON.parse(await readFile(index, "utf8"));
     } catch (error) {
-      if (error.code === "ENOENT") return seed;
+      if (error.code === "ENOENT") return structuredClone(seed);
       throw error;
     }
   }
@@ -55,7 +58,74 @@ export function createCatalog(directory, root) {
     if (!item) throw new PilotError("Livro da coleção indisponível.", 404);
     return item;
   }
-  async function pdf(item) {
+  async function edition(item) {
+    if (!item.version)
+      return pilotEdition({
+        ...item,
+        intro: item.intro || seed.find((b) => b.id === item.id)?.intro,
+      });
+    return JSON.parse(
+      await readFile(
+        join(directory, "edition-" + item.version + ".json"),
+        "utf8",
+      ),
+    );
+  }
+  async function publish(input) {
+    const next = await approvedEdition(input);
+    return mutate(async (entries) => {
+      const old = input.id ? entries.find((b) => b.id === input.id) : null;
+      if (
+        input.id &&
+        (!old ||
+          (old.version || (old.seed ? "piloto-1" : undefined)) !==
+            input.version)
+      )
+        throw new PilotError(
+          "Edição alterada. Abra novamente antes de publicar.",
+          409,
+        );
+      const version = randomUUID(),
+        id = old?.id || randomUUID();
+      const fill = (s) => fillNames(s, next.names);
+      const item = {
+        ...old,
+        id,
+        version,
+        title: fill(next.title),
+        intro: fill(next.intro),
+        cover: next.art[0],
+        active: true,
+        story: next.pages.map((p) => p.body),
+        age: next.age,
+        price: next.price,
+        names: next.names,
+        hasPDF: old ? old.hasPDF !== false : false,
+      };
+      await writeFile(
+        join(directory, "edition-" + version + ".json"),
+        JSON.stringify({ ...next, version, id }),
+        { flag: "wx" },
+      );
+      if (old) Object.assign(old, item);
+      else entries.unshift(item);
+      return { id, version };
+    });
+  }
+  async function pdf(item, current = false) {
+    if (item.hasPDF === false || (current && item.version)) {
+      const e = await edition(item);
+      const plan = editionPlan(
+        e,
+        e.names.map((name, i) => ({ name, id: "P" + (i + 1) })),
+      );
+      return volumePDF({
+        names: e.names,
+        title: plan.title,
+        cover: e.art[0],
+        pages: plan.pages.map((p, i) => ({ ...p, image: e.art[i + 1] })),
+      });
+    }
     return readFile(
       item.seed
         ? join(root, "assets", item.seed)
@@ -64,17 +134,54 @@ export function createCatalog(directory, root) {
   }
 
   return {
+    edition,
+    publish,
     async list(admin = false) {
-      return (await list())
-        .filter((item) => admin || item.active)
-        .map(({ id, title, active, cover, intro }) => ({
-          intro: intro || seed.find((b) => b.id === id)?.intro,
-          id,
-          title,
-          active,
-          cover,
-          pdf: "/api/collections/" + id + "/pdf",
-        }));
+      return Promise.all(
+        (await list())
+          .filter((item) => admin || item.active)
+          .map(async (item) => {
+            const {
+              id,
+              title,
+              active,
+              cover,
+              intro,
+              version,
+              seed: sample,
+              age,
+              price,
+              names,
+            } = item;
+            return {
+              story: admin
+                ? undefined
+                : item.story ||
+                  (sample
+                    ? (await pilotEdition(item, false)).pages.map((p) => p.body)
+                    : undefined),
+              ...(sample || version
+                ? {
+                    version: version || "piloto-1",
+                    age: age || "4 a 8 anos",
+                    price: price || 11900,
+                    names: names || ["Nina", "Theo"],
+                    style: "Realismo",
+                  }
+                : {}),
+              intro: intro || seed.find((b) => b.id === id)?.intro,
+              id,
+              title,
+              active,
+              cover,
+              pdf: "/api/collections/" + id + "/pdf",
+              currentPDF:
+                version && item.hasPDF
+                  ? "/api/collections/" + id + "/edition"
+                  : undefined,
+            };
+          }),
+      );
     },
     get,
     pdf,

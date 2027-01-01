@@ -82,3 +82,15 @@
 .familyQueue p{line-height:1.4;margin:5px 0}.familyQueue summary{font-weight:750;cursor:pointer}
 .familyQueue form{display:flex;flex-wrap:wrap;align-items:end;gap:12px}
 .familyQueue form input{max-width:110px;display:block}.familyQueue button{white-space:normal}
+.editionDesk{margin-bottom:18px}
+.editionDesk summary{font-weight:800;cursor:pointer;color:#573098}
+.editionDesk fieldset,.editionScene{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;border:0;margin:18px 0;align-items:end;min-width:0;padding:0}
+.editionDesk label{display:grid;gap:6px;min-width:0;font-size:14px;font-weight:700}
+.editionDesk .wide{grid-column:1/-1}
+.editionDesk :is(input:not([type=checkbox]),textarea,select){border:1px solid #e1d6f1;border-radius:12px;padding:10px;width:100%;min-width:0;max-width:100%;font:inherit;background:#fff}
+.editionDesk textarea{min-height:90px}
+.editionDesk img{width:100%;max-height:370px;object-fit:contain;border-radius:16px}
+.editionScene{background:#f8f4ff;padding:16px;align-items:start;border-radius:22px}
+.editionScene p{overflow-wrap:anywhere}
+.editionScene .btn{margin-top:10px}
+@media(max-width:720px){.editionDesk fieldset,.editionScene{grid-template-columns:minmax(0,1fr)}}

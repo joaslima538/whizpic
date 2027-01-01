@@ -13,6 +13,7 @@ import {stat} from 'node:fs/promises';
 import {resolve, extname, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createEngine,PilotError,validatePreview} from './engine.mjs';
+import {author} from './editions.mjs';
 import {createCatalog} from './catalog.mjs';
 import {createOperations} from './operations.mjs';
 
@@ -134,6 +135,18 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       if(req.method!=='GET'||path.startsWith('/api/admin/proofs/'))await db.audit(account.user,req.method+' '+path.split('/').slice(0,4).join('/'));
       if(account.role!=='admin'&&path==='/api/admin/dashboard')return json(res,200,{role:account.role,days:7,users:[],jobs:[],books:[],series:[],running,hourlyLimit});
     }
+    if(path==='/api/admin/editions'&&req.method==='POST'){
+      const input=await readBody(req,20000000);
+      if(input?.action==='load'){
+        const item=await catalog.get(input.id,true);
+        return json(res,200,(await catalog.edition(item))||{id:item.id,title:item.title,intro:item.intro,art:[item.cover]});
+      }
+      if(input?.action==='publish')return json(res,201,await catalog.publish(input));
+      if(!engine)throw new PilotError('Configure o serviço de criação.',503);
+      const release=reserve(1);
+      if(!release)throw new PilotError('Serviço ocupado. Tente em instantes.',429);
+      try{return json(res,200,await author(input,engine))}finally{release()}
+    }
     const proof=/^\/api\/admin\/proofs(?:\/([a-f0-9-]{36})(?:\/(status|report|-1|[0-9]|1[01]))?)?$/.exec(path);
     if (proof || path==='/api/admin/readiness') {
       if (!verifyAccount && adminCode===accessCode) throw new PilotError('Configure WHIZPIC_ADMIN_CODE separado da chave do piloto para proteger as fotos das provas.',503);
@@ -146,7 +159,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
         const catalogList=(await catalog.list(true)).map(({id,title,active})=>({id,title,active}));
         return json(res,200,{...data,twoFactor:Boolean(verifyAccount),engineReady:Boolean(engine),persistentData,catalog:catalogList,hourlyLimit});
       }
-      const body=req.method==='GET'?null:await readBody(req,proof[1]?16384:7000000);
+      const body=req.method==='GET'?null:await readBody(req,proof[1]?16384:12500000);
       const result=await proofs.handle(req.method,proof[1],proof[2],body);
       return json(res,result.started?202:200,result);
     }
@@ -165,9 +178,9 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     const toggle=/^\/api\/admin\/collections\/([a-z0-9-]+)$/.exec(path);
     if (toggle && req.method==='PATCH') return json(res,200,await catalog.toggle(toggle[1],(await readBody(req)).active));
     if (path==='/api/collections' && req.method==='GET') return json(res,200,await catalog.list());
-    const match=/^\/api\/collections\/([a-z0-9-]+)\/pdf$/.exec(path);
+    const match=/^\/api\/collections\/([a-z0-9-]+)\/(pdf|edition)$/.exec(path);
     if (match && req.method==='GET') {
-      const file=await catalog.pdf(await catalog.get(match[1],account?.role==='admin'));
+      const file=await catalog.pdf(await catalog.get(match[1],account?.role==='admin'),match[2]==='edition');
       res.writeHead(200,{'Content-Type':'application/pdf','Content-Length':file.length,'Cache-Control':'no-store',
         'Content-Security-Policy':"sandbox",'X-Content-Type-Options':'nosniff'});
       return res.end(file);

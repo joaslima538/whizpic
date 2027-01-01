@@ -223,7 +223,21 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e estante priv
             appearance: "Cabelo castanho",
             signature: "Sardas",
           }
-        : { issues: [], critical: false };
+        : {
+            issues: [],
+            critical: false,
+            composition: true,
+            faces: [
+              {
+                id: "P1",
+                visible: true,
+                eyes: true,
+                hair: true,
+                skin: true,
+                features: true,
+              },
+            ],
+          };
     return Response.json({
       output: [
         { content: [{ type: "output_text", text: JSON.stringify(value) }] },
@@ -271,7 +285,7 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e estante priv
     });
     expect(edits).toHaveLength(4);
     for (const edit of edits.slice(2)) {
-      expect(edit.getAll("image[]")).toHaveLength(3);
+      expect(edit.getAll("image[]")).toHaveLength(edit === edits[2] ? 4 : 3);
       expect(edit.get("quality")).toBe("high");
       expect(edit.get("input_fidelity")).toBe("high");
     }
@@ -281,7 +295,7 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e estante priv
     );
     await form.getByText("Página 2", { exact: true }).click();
     await expect(form.locator(".makerSpread")).toContainText(
-      "Em 6 anos de vida, Luísa",
+      "Até aquele dia, Luísa",
     );
     await page.setViewportSize({ width: 390, height: 844 });
     await form.screenshot({ path: testInfo.outputPath("pages.png") });
@@ -296,7 +310,7 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e estante priv
     await page.getByText("Confirmar simulação").click();
     await page.getByText("Voltar à prévia").click();
     await expect(form.locator(".makerSpread")).toContainText(
-      "Em 6 anos de vida, Luísa",
+      "Até aquele dia, Luísa",
     );
     await page.reload();
     await page

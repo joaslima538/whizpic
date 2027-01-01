@@ -95,11 +95,26 @@ test("Minha estante continua após fechar a aba e em outro aparelho, com PDF pri
     await same.goto(url + "/#/admin/production");
     await same.getByLabel("Código administrativo").fill("local-admin-e2");
     await same.getByText("Entrar no painel").click();
-    await expect(same.locator(".familyQueue")).toContainText("Pronta");
+    await expect(same.locator(".familyQueue")).toContainText("Prévia pronta");
     await same.locator(".familyQueue input").fill("60");
     same.once("dialog", (d) => d.accept());
     await same.getByText("Salvar prazo").click();
     await expect(same.locator(".familyQueue input")).toHaveValue("60");
+    same.once("dialog", (d) => d.accept());
+    await same.getByText("Gerar 12 páginas em teste").click();
+    await expect.poll(() => generated.length, { timeout: 30000 }).toBe(13);
+    await shelf(p);
+    await expect(p.getByText("PDF digital")).toBeVisible({ timeout: 20000 });
+    await p.locator(".cloudOpen").click();
+    await expect(p.getByLabel("Folhear livro")).toHaveValue("12", {
+      timeout: 15000,
+    });
+    await p.getByLabel("Reconheço o rosto").check();
+    await expect(p.locator(".volumeCheck fieldset")).toBeEnabled();
+    await p.getByText("Voltar à capa").click();
+    await expect(p.getByLabel("Folhear livro")).toHaveValue("0");
+    await p.getByText("Comparar com a arte da coleção").click();
+    await expect(p.getByAltText("Arte da coleção")).toBeVisible();
     await shelf(p);
     p.once("dialog", (d) => d.accept());
     await p.getByText("Apagar e revogar").click();

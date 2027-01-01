@@ -1,74 +1,75 @@
-// Internal, unpublished 12-page specimen. Only the protagonist's name varies.
+import { shellStory } from "../src/volumes.js";
+// Directions for the twelve-page pilot. Only the protagonist's name varies.
 const scenes = [
   [
     "Um som na areia",
-    "Na praia, {nome} ouviu um plim debaixo do pé. Uma concha azul tremia na areia. A cada plim, uma estrelinha se apagava no céu.",
+    shellStory[0],
     "Na areia molhada, P1 se agacha e ergue uma concha azul luminosa.",
     "espanto",
   ],
   [
     "Um pedido baixinho",
-    "{nome} encostou a concha no ouvido. “Estou com soluço!”, disse uma voz fininha. “E cada soluço apaga uma estrela. Plim!”",
+    shellStory[1],
     "P1 aproxima a concha da orelha e olha o céu.",
     "curiosidade",
   ],
   [
     "A primeira tentativa",
-    "“Beba água devagar”, sugeriu {nome}. A concha tomou três golinhos de uma poça entre as pedras. Fez uma pausa bem comprida. Plim!",
+    shellStory[2],
     "P1 segura a concha que bebe de uma poça nas pedras.",
     "expectativa",
   ],
   [
     "Um susto de mentira",
-    "{nome} pulou de trás de uma pedra. “Buu!” A concha deu uma risada tão gostosa que rolou até a beira do mar. Plim!",
+    shellStory[3],
     "P1 salta com os braços abertos atrás de uma pedra. A concha rola na espuma.",
     "alegria",
   ],
   [
     "O medo da concha",
-    "“E se eu apagar a última estrela?”, perguntou a concha. {nome} guardou a concha junto ao peito. “Vou ficar aqui com você.”",
+    shellStory[4],
     "P1 abraça a concha perto do coração e olha para baixo.",
     "carinho",
   ],
   [
     "Uma pista no escuro",
-    "No silêncio, {nome} reparou num som. As ondas chegavam bem devagar. Depois, voltavam. A concha tentava acompanhar, mas corria demais.",
+    shellStory[5],
     "P1 observa a espuma que se afasta, com a concha na palma da mão.",
     "concentração",
   ],
   [
     "Uma capa para dois",
-    "Começou a garoar. {nome} vestiu a capa amarela que estava na mochila e abriu uma pontinha para a concha espiar o mar.",
+    shellStory[6],
     "P1 veste a capa amarela e abre uma aba para abrigar a concha.",
     "cuidado",
   ],
   [
     "O jogo das ondas",
-    "“Vamos brincar de onda?”, chamou {nome}. Quando a água chegou, os dois puxaram o ar. Quando a água voltou, sopraram juntos.",
+    shellStory[7],
     "P1 respira fundo diante do mar e segura a concha junto ao ombro.",
     "calma",
   ],
   [
     "Devagar, devagar",
-    "Na primeira onda, a concha fez plim. Na segunda, fez só um pi bem baixo. Na terceira, {nome} ficou esperando. E esperando.",
+    shellStory[8],
     "P1 escuta a concha com atenção, gotas de chuva nas mangas.",
     "expectativa",
   ],
   [
     "O último plim",
-    "Nada de soluço! {nome} abriu um sorriso. A concha soltou um plim diferente, tão redondo e bonito que a primeira estrela acendeu.",
+    shellStory[9],
     "P1 levanta a concha. Um risco de luz azul alcança uma estrela.",
     "alívio",
   ],
   [
     "Uma praia de estrelas",
-    "{nome} cantou com a concha, no ritmo das ondas. Uma a uma, as estrelas voltaram. Até as poças nas pedras ficaram cheias de céu.",
+    shellStory[10],
     "P1 canta ao lado da concha. Estrelas se refletem nas poças.",
     "alegria",
   ],
   [
     "Boa noite, conchinha",
-    "Na hora de ir embora, {nome} deixou a concha numa cama de areia. Lá do alto, uma estrela piscou. E a concha respondeu bem baixinho. Plim.",
+    shellStory[11],
     "P1 acena para a concha na areia, sob a estrela mais brilhante.",
     "ternura",
   ],
@@ -77,7 +78,7 @@ const scenes = [
 export function collectionPlan(profile) {
   const pages = scenes.map(([heading, text, action, emotion], i) => ({
     heading,
-    body: text.replace("{nome}", () => profile.name),
+    body: text.replace("@", () => profile.name),
     action,
     emotion,
     setting: "Uma enseada com rochas de basalto e pequenas poças",

@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import { PilotError, cancellable } from "./engine.mjs";
 import {
   prepareBook,
+  validateVolume,
   makePortraits,
   makeCover,
   makePages,
 } from "./book-preview.mjs";
+import { shelfPath } from "./editions.mjs";
 import { acceptPortraits } from "./portraits.mjs";
 import { withUsage } from "./usage.mjs";
 import { guideVersion } from "./art-guide.mjs";
@@ -78,6 +80,7 @@ export function createQueue({
       requireValue(
         existing.rev === input.revision &&
           !previous.delivered &&
+          !previous.full &&
           previous.state !== "running",
         "Este livro mudou. Reabra em Meus livros.",
         409,
@@ -158,6 +161,23 @@ export function createQueue({
     row.due = Date.now();
     await db.put(row);
     void wake();
+  }
+  async function full(row) {
+    const j = row.body;
+    requireValue(engine, "Serviço de criação indisponível.", 503);
+    requireValue(
+      ["done", "fullPaused"].includes(j.state) &&
+        !j.delivered &&
+        j.coverApprovedAt &&
+        j.book?.approvedAt &&
+        j.result?.pages.length >= 2 &&
+        j.result.names,
+      "Crie e aprove uma prévia de 12 páginas antes de liberar.",
+      409,
+    );
+    validateVolume(j.book.plan, j.book.cast);
+    j.full = true;
+    await enqueue(row, "full");
   }
   async function advance(owner, id, step, input) {
     const row = await find(id, owner),
@@ -245,9 +265,18 @@ export function createQueue({
       );
     const result = j.result && {
       title: j.result.title,
+      price: j.result.price,
+      dedication: j.result.dedication,
+      names: j.result.names,
+      originals: seen.has("cover")
+        ? undefined
+        : j.book?.edition?.art ||
+          Array.from({ length: 13 }, (_, i) => shelfPath(j.book?.story, i - 1)),
       cover: seen.has("cover") ? undefined : j.result.cover,
       pages: j.result.pages.slice(
-        ["1", "2"].includes(seen.get("pages")) ? Number(seen.get("pages")) : 0,
+        /^(?:[1-9]|1[0-2])$/.test(seen.get("pages"))
+          ? Number(seen.get("pages"))
+          : 0,
       ),
     };
     const portraits =
@@ -259,6 +288,8 @@ export function createQueue({
         : undefined;
     return {
       state: j.state,
+      full: j.full,
+      assessment: j.assessment,
       revision: rev,
       generation: used(j),
       limit: await limit(),
@@ -295,9 +326,11 @@ export function createQueue({
     const operation =
       mode === "cover"
         ? "bookCover"
-        : mode === "pages"
-          ? "bookPages"
-          : "bookPortrait";
+        : mode === "full"
+          ? "bookFull"
+          : mode === "pages"
+            ? "bookPages"
+            : "bookPortrait";
     const previous = j.history.at(-1);
     if (previous && !previous.status) previous.status = "interrupted";
     const stage = { operation, started, number: j.failures + 1 };
@@ -314,7 +347,7 @@ export function createQueue({
       await cancellable(signal, () =>
         withUsage(
           j.usage,
-          mode,
+          mode === "full" ? "page-" + (j.result.pages.length + 1) : mode,
           async () => {
             if (mode === "portraits") {
               await makePortraits(
@@ -330,14 +363,33 @@ export function createQueue({
               );
             } else if (mode === "cover")
               j.result = await makeCover(book, engine, update, signal, save);
-            else await makePages(book, j.result, engine, update, signal, save);
+            else
+              await makePages(
+                book,
+                j.result,
+                engine,
+                update,
+                signal,
+                save,
+                mode === "full" ? Math.min(12, j.result.pages.length + 1) : 2,
+              );
           },
           (book.trace ??= []),
         ),
       );
-      j.state = mode === "pages" ? "done" : mode;
-      j.stage = "";
-      row.due = 0;
+      const more = mode === "full" && j.result.pages.length < 12;
+      j.state = more
+        ? "running"
+        : mode === "full"
+          ? "complete"
+          : mode === "pages"
+            ? "done"
+            : mode;
+      j.stage = more
+        ? "Ilustrando página " + (j.result.pages.length + 1) + " de 12"
+        : "";
+      j.failures = 0;
+      row.due = more ? Date.now() : 0;
       stage.status = "completed";
     } catch (e) {
       if (signal.aborted || e.status === 409) return;
@@ -351,11 +403,13 @@ export function createQueue({
         row.due = Date.now() + retryDelay * 2 ** (j.failures - 1);
       } else {
         j.state =
-          mode === "pages"
-            ? "paused"
-            : mode === "portraits" && retry === undefined
-              ? "failed"
-              : "portraits";
+          mode === "full"
+            ? "fullPaused"
+            : mode === "pages"
+              ? "paused"
+              : mode === "portraits" && retry === undefined
+                ? "failed"
+                : "portraits";
         j.error =
           e instanceof PilotError && e.status === 400
             ? e.message
@@ -441,5 +495,5 @@ export function createQueue({
     clearInterval(timer);
     for (const id of active.keys()) cancel(id);
   }
-  return { limit, find, submit, advance, status, stop, wake, cancel };
+  return { limit, find, submit, full, advance, status, stop, wake, cancel };
 }

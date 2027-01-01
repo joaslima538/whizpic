@@ -67,7 +67,9 @@ function newProof(input) {
   );
   requireField(
     Array.isArray(characters) &&
-      characters.length === (product === "collection" ? 1 : 2),
+      (product === "collection"
+        ? characters.length === 1
+        : [2, 3, 4].includes(characters.length)),
     "Confira o elenco da prova.",
   );
   const brief = {
@@ -248,9 +250,11 @@ function checkTask(run, index) {
         !run.choice,
       "Compare os roteiros antes da capa.",
     );
-  if (index === -3 || index === -4)
+  if ([-3, -4, -6, -7].includes(index))
     return requireField(
-      run.plan && run.brief.characters[-3 - index] && !run.art[-1],
+      run.plan &&
+        run.brief.characters[[-3, -4, -6, -7].indexOf(index)] &&
+        !run.art[-1],
       "Personagem inválido ou capa já gerada.",
     );
   requireField(
@@ -360,8 +364,8 @@ export function createProofs(
       };
       return;
     }
-    if (index === -3 || index === -4) {
-      const slot = -3 - index;
+    if ([-3, -4, -6, -7].includes(index)) {
+      const slot = [-3, -4, -6, -7].indexOf(index);
       const result = await portrait(
         engine,
         brief.characters[slot],
@@ -382,6 +386,7 @@ export function createProofs(
         plan,
         index,
         feedback,
+        verifyCast: !!run.guide,
         portraits: run.guide ? approvedImages(run) : undefined,
         anchor: cover ? undefined : await media(id, run.art[-1].file),
       },
@@ -403,6 +408,7 @@ export function createProofs(
       attempt: (old?.attempt || 0) + 1,
       created: Date.now(),
       issues: answer.visualReview,
+      faces: answer.faces,
       critical: answer.critical,
     };
     run.cost = null;

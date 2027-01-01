@@ -88,7 +88,7 @@ export function mountProofs(host, esc, ready) {
     }
   }
   function member(i) {
-    return `<div class="proof-person"><strong>${i ? "Segundo personagem" : "Protagonista"}</strong>
+    return `<div class="proof-person"><strong>${i > 1 ? "Personagem " + (i + 1) : i ? "Segundo personagem" : "Protagonista"}</strong>
       <label>Nome exato<input name="name${i}" maxlength="32" required></label>
       <label>Foto frontal e, se houver, outro ângulo
       ${filePicker('name="photos' + i + '" accept="image/jpeg,image/png,image/webp" multiple required', { title: "Selecionar fotos", hint: "Até duas fotos, uma pessoa por foto" })}</label></div>`;
@@ -203,7 +203,7 @@ export function mountProofs(host, esc, ready) {
       ${!ready ? '<p class="proof-note">Geração indisponível. Configure a chave do provedor no servidor. As provas salvas continuam disponíveis para revisão.</p>' : ""}
       <div class="proof-layout"><form class="admin-card" data-new>
         <h2>Nova prova</h2><label>Criança de teste<select name="sample">${[1, 2, 3].map((n) => '<option value="' + n + '">Amostra ' + n + "</option>").join("")}</select></label>
-        <label>Produto<select name="product"><option value="collection">Coleção · A Concha das Estrelas</option><option value="custom">Crie do Zero · dois personagens</option></select></label>
+        <label>Produto<select name="product"><option value="collection">Coleção · A Concha das Estrelas</option><option value="custom">Crie do Zero · 2 a 4 personagens</option></select></label>
         <label>Estilo<select name="style"><option value="realista">Realismo</option><option value="digital">Ilustração digital</option></select></label>
         ${member(0)}<div data-extra></div>
         <label class="proof-check"><input type="checkbox" name="consent" required>Confirmo a autorização dos responsáveis para esta prova e o envio das imagens ao provedor.</label>
@@ -229,7 +229,7 @@ export function mountProofs(host, esc, ready) {
     const fields = new FormData(form);
     const custom = fields.get("product") === "custom";
     const characters = [];
-    for (let i = 0; i < (custom ? 2 : 1); i++) {
+    for (let i = 0; i < (custom ? Number(fields.get("size") || 2) : 1); i++) {
       const files = fields.getAll("photos" + i);
       if (files.length > 2)
         throw Error("Selecione até duas fotos por personagem.");
@@ -433,7 +433,7 @@ export function mountProofs(host, esc, ready) {
     }
     if (key.startsWith("portrait:") || key === "compare") {
       await generate(
-        key === "compare" ? -5 : -3 - Number(key.split(":")[1]),
+        key === "compare" ? -5 : [-3, -4, -6, -7][Number(key.split(":")[1])],
         "",
       );
       return draw();
@@ -489,10 +489,17 @@ export function mountProofs(host, esc, ready) {
   }
 
   host.addEventListener("change", (e) => {
+    if (e.target.name === "size")
+      body.querySelector("[data-more]").innerHTML = Array.from(
+        { length: Number(e.target.value) - 2 },
+        (_, i) => member(i + 2),
+      ).join("");
     if (e.target.name === "product")
       body.querySelector("[data-extra]").innerHTML =
         e.target.value === "custom"
-          ? member(1) +
+          ? '<label>Pessoas<select name="size"><option>2</option><option>3</option><option>4</option></select></label>' +
+            member(1) +
+            "<div data-more></div>" +
             '<label>Ideia da família<textarea required name="premise" minlength="50" maxlength="2400" placeholder="Descreva a aventura em pelo menos 50 caracteres."></textarea></label>'
           : "";
   });

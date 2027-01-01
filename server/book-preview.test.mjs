@@ -260,7 +260,7 @@ test("prévia não aprova imagem com alerta crítico ou conferência indisponív
   }
 });
 
-test("E3 • motor mantém quatro identidades e dois ângulos por pessoa na capa e nas cenas", async () => {
+test("E4 • motor mantém quatro identidades e dois ângulos por pessoa na capa e nas cenas", async () => {
   const { createEngine } = await import("./engine.mjs");
   const { directProof } = await import("./proof-story.mjs");
   const ref = (i) =>
@@ -286,6 +286,7 @@ test("E3 • motor mantém quatro identidades e dois ângulos por pessoa na capa
     })),
   );
   const batches = [];
+  let defect = false;
   const engine = createEngine("demo", async (url, { body }) => {
     if (url.endsWith("/images/edits")) {
       const slots = await Promise.all(
@@ -308,19 +309,32 @@ test("E3 • motor mantém quatro identidades e dois ângulos por pessoa na capa
           content: [
             {
               type: "output_text",
-              text: JSON.stringify({ issues: [], critical: false }),
+              text: JSON.stringify({
+                issues: [],
+                critical: false,
+                composition: true,
+                faces: characters.map((_, i) => ({
+                  id: "P" + (i + 1),
+                  visible: true,
+                  eyes: true,
+                  hair: true,
+                  skin: !(defect && i === 3),
+                  features: true,
+                })),
+              }),
             },
           ],
         },
       ],
     });
   });
-  for (const index of [-1, 0, 1]) {
+  for (let index = -1; index < 12; index++) {
     const answer = await engine.illustration(
       {
         brief,
         index,
         plan: directed,
+        verifyCast: true,
         portraits: [8, 9, 10, 11].map(ref),
         anchor: index >= 0 ? ref(12) : undefined,
       },
@@ -331,5 +345,87 @@ test("E3 • motor mantém quatro identidades e dois ângulos por pessoa na capa
     assert.equal(answer.critical, false);
   }
   const faces = Array.from({ length: 12 }, (_, i) => i);
-  assert.deepEqual(batches, [faces, [...faces, 12], [...faces, 12]]);
+  assert.deepEqual(batches, [
+    faces,
+    ...Array.from({ length: 12 }, () => [...faces, 12]),
+  ]);
+  defect = true;
+  const final = await engine.illustration(
+    {
+      brief,
+      index: 11,
+      plan: directed,
+      portraits: [8, 9, 10, 11].map(ref),
+      anchor: ref(12),
+      verifyCast: true,
+      baseArt: ref(13),
+    },
+    () => {},
+    null,
+    true,
+  );
+  assert.equal(final.critical, true);
+  assert.match(final.visualReview[0], /P4.*skin/);
+  assert.deepEqual(batches.slice(13), [
+    [...faces, 13, 12],
+    [...faces, 13, 12],
+  ]);
+});
+
+test("E4 • as duas obras de exemplo preservam os nomes mapeados e o texto em qualquer idade", async () => {
+  const { createCatalog } = await import("./catalog.mjs");
+  const { editionPlan } = await import("./editions.mjs");
+  const catalog = createCatalog(
+    join(tmpdir(), "wp-e4-" + crypto.randomUUID()),
+    "dist",
+  );
+  for (const item of await catalog.list()) {
+    assert.equal(item.story.length, 12);
+    const book = await prepareBook(
+      { ...input, story: "catalog-" + item.id, edition: item.version },
+      catalog,
+    );
+    const plan = editionPlan(book.edition, [
+      { name: first.name, id: "P1" },
+      { name: second.name, id: "P2" },
+    ]);
+    assert.equal(plan.pages.length, 12);
+    assert.ok(
+      book.edition.art[0] && book.edition.art[1] && book.edition.art[12],
+    );
+    assert.deepEqual(
+      plan.pages.map((p) => p.body),
+      item.story.map((line) =>
+        line.replaceAll("{1}", first.name).replaceAll("{2}", second.name),
+      ),
+    );
+    assert.ok(
+      plan.pages.every(
+        (p) =>
+          p.body.includes(first.name) &&
+          p.body.includes(second.name) &&
+          !/Nina|Theo/.test(p.body),
+      ),
+    );
+  }
+  const fixed = async (age) => {
+    const prepared = await prepareBook({
+      ...input,
+      age,
+      story: "shelf-1",
+      characters: [first],
+    });
+    const signal = new AbortController().signal,
+      update = () => {},
+      engine = {
+        profile: async () => ({}),
+        portrait: async () => "portrait",
+        illustration: async () => ({ image: "cover", critical: false }),
+      };
+    await makePortraits(prepared, engine, update, signal);
+    prepared.approvedAt = Date.now();
+    await makeCover(prepared, engine, update, signal);
+    return prepared.plan.pages.map((p) => p.body);
+  };
+  assert.deepEqual(await fixed(3), await fixed(10));
 });

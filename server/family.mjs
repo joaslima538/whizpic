@@ -1,4 +1,5 @@
 import { day, token } from "./vault.mjs";
+import { volumePDF } from "./volume-pdf.mjs";
 import { bookId, requireValue, unavailable } from "./book-queue.mjs";
 import { PilotError } from "./engine.mjs";
 import { timingSafeEqual } from "node:crypto";
@@ -160,6 +161,9 @@ export function createFamily({
         id: j.id,
         created: j.created,
         state: j.state,
+        pageCount: j.result?.pages.length || 0,
+        full: j.full,
+        eligible: !!j.result?.names,
         expires: row.expires,
         delivered: j.delivered,
         purged: j.purged,
@@ -168,6 +172,18 @@ export function createFamily({
         staff
           ? {
               ...info,
+              scores: j.full
+                ? j.result.names.map((_, p) => {
+                    const ok = (i) =>
+                      j.assessment?.[p + "-" + i]?.every(Boolean);
+                    return {
+                      cover: !!ok(0),
+                      pages: Array.from({ length: 12 }, (_, i) => i + 1).filter(
+                        ok,
+                      ).length,
+                    };
+                  })
+                : undefined,
               account: (j.account || row.owner).slice(0, 12),
               calls: j.usage.length,
               cents: j.cents,
@@ -243,6 +259,12 @@ export function createFamily({
     }
     const row = await queue.find(input?.id);
     const j = row.body;
+    if (input.action === "full") {
+      requireValue(role === "admin", "Acesso restrito.", 403);
+      await queue.full(row);
+      await db.audit(user, "livro completo de teste", j.id);
+      return json(res, 202, { ok: true });
+    }
     if (input.action === "delivery") {
       requireValue(
         ["admin", "production"].includes(role),
@@ -250,7 +272,7 @@ export function createFamily({
         403,
       );
       requireValue(
-        j.state === "done" && !j.delivered,
+        j.state === "complete" && !j.delivered,
         "Livro incompleto ou entrega já registrada.",
         409,
       );
@@ -278,6 +300,10 @@ export function createFamily({
       return json(res, 200, {
         id: j.id,
         guide: j.guide,
+        editorial: j.book?.editorialVersion,
+        edition: j.book?.edition?.version,
+        checks: j.book?.checks,
+        assessment: j.assessment,
         usage: j.usage,
         history: j.history,
         cents: j.cents,
@@ -396,13 +422,34 @@ export function createFamily({
       return send({ deleted: true });
     }
     const match =
-      /^\/api\/family\/books\/([a-f0-9-]{36})(?:\/(draft|pdf|cover|receipt))?$/.exec(
+      /^\/api\/family\/books\/([a-f0-9-]{36})(?:\/(draft|pdf|print|cover|receipt|review))?$/.exec(
         path,
       );
     if (!match) throw unavailable();
     const [, id, asset] = match;
     if (req.method === "DELETE" && !asset) return send(await erase(id, user));
-    const { body: j, rev } = await queue.find(id, user);
+    const row = await queue.find(id, user);
+    const { body: j, rev } = row;
+    if (asset === "review" && req.method === "POST") {
+      const { page, person, values } = await readBody(req, 1024);
+      requireValue(
+        j.state === "complete" &&
+          j.book &&
+          !j.delivered &&
+          Number.isInteger(page) &&
+          page >= 0 &&
+          page <= 12 &&
+          Number.isInteger(person) &&
+          j.result.names[person] &&
+          Array.isArray(values) &&
+          values.length === 4 &&
+          values.every((v) => typeof v === "boolean"),
+        "Confira a avaliação desta cena.",
+      );
+      (j.assessment ??= {})[person + "-" + page] = values;
+      await db.put(row);
+      return send(j.assessment);
+    }
     const signature = (until) =>
       db.derive(JSON.stringify(["link", guest, user, id, asset, until]));
     if (req.method === "POST" && asset) {
@@ -428,6 +475,8 @@ export function createFamily({
       const b = j.book;
       return send({
         story: b?.story,
+        edition: b?.edition?.version,
+        dedication: b?.dedication || j.result?.dedication,
         characters: b?.brief.characters || [],
         age: b?.brief.readingAge,
         idea:
@@ -451,6 +500,18 @@ export function createFamily({
         "X-Content-Type-Options": "nosniff",
       });
       return res.end(Buffer.from(j.result.cover.split(",")[1], "base64"));
+    }
+    if (["pdf", "print"].includes(asset) && j.state === "complete") {
+      const file = await volumePDF(j.result, asset === "print");
+      res.writeHead(200, {
+        "Content-Type": "application/pdf",
+        "Content-Disposition":
+          'attachment; filename="whizpic-' +
+          (asset === "print" ? "impressao" : "digital") +
+          '.pdf"',
+        "Cache-Control": "private, no-store",
+      });
+      return res.end(file);
     }
     if (asset === "pdf" && j.state === "done") return previewPDF(j, res);
     throw unavailable();

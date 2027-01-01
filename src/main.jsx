@@ -390,12 +390,29 @@ function Originals({ create, catalog, setCatalog }) {
               <div>
                 <h3>{item.title}</h3>
                 {item.intro && <p className="originalIntro">{item.intro}</p>}
-                <button
-                  className="text"
-                  onClick={() => create({ story: "catalog-" + item.id })}
-                >
-                  Personalizar
-                </button>
+                {item.version && (
+                  <>
+                    <p className="originalIntro">
+                      {item.age} · {item.names.length}{" "}
+                      {item.names.length === 1 ? "personagem" : "personagens"} ·{" "}
+                      {(item.price / 100).toLocaleString("pt-BR", {
+                        style: "currency",
+                        currency: "BRL",
+                      })}
+                    </p>
+                    <button
+                      className="text"
+                      onClick={() => create({ story: "catalog-" + item.id })}
+                    >
+                      Personalizar
+                    </button>
+                  </>
+                )}
+                {item.currentPDF && (
+                  <a href={item.currentPDF} target="_blank" rel="noopener">
+                    Ver edição completa
+                  </a>
+                )}
                 <a href={item.pdf} target="_blank" rel="noopener">
                   Ver PDF
                 </a>

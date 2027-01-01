@@ -68,6 +68,18 @@ function fake() {
         reviews++ === 0
           ? { issues: ["Corrigir cor da íris"], critical: true }
           : { issues: [], critical: false };
+    if (name === "whizpic_image_review") {
+      const cast = JSON.parse(JSON.parse(body).input[0].content[0].text).cast;
+      value.composition = true;
+      value.faces = cast.map(({ id }) => ({
+        id,
+        visible: true,
+        hair: true,
+        skin: true,
+        features: true,
+        eyes: !value.critical,
+      }));
+    }
     if (name === "whizpic_book") {
       value = collectionPlan({ id: "P1", name: child.name });
       value.title = "A concha";

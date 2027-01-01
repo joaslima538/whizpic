@@ -15,6 +15,8 @@ const labels = {
   portraits: "Conferir retratos",
   cover: "Conferir capa",
   done: "Prévia pronta",
+  complete: "Livro completo",
+  fullPaused: "Produção pausada",
 };
 
 function ShelfCover({ id }) {
@@ -115,6 +117,18 @@ export default function FamilyShelf({ create, onCount }) {
             <b>{item.delivered ? "Entregue" : labels[item.state]}</b>
           </button>
           <div className="cloudLinks">
+            {item.state === "complete" &&
+              ["pdf", "print"].map((asset) => (
+                <button
+                  key={asset}
+                  disabled={busy}
+                  onClick={() =>
+                    act(async () => location.assign(await link(item.id, asset)))
+                  }
+                >
+                  {asset === "pdf" ? "PDF digital" : "PDF para impressão"}
+                </button>
+              ))}
             {item.state === "done" && (
               <button
                 disabled={busy}

@@ -23,3 +23,8 @@ test("A simulação rejeita quantidade ou frete desconhecidos", () => {
   for (const key of ["", "inexistente", "toString", undefined])
     assert.throws(() => priceOrder(1, key), RangeError);
 });
+test("E4 • preço da edição e frete por pedido", () => {
+  assert.equal(priceOrder(2, "express", 13790).total, 29570);
+  for (const price of [-1, 0, 3.5, 1000000, null, "500"])
+    assert.throws(() => priceOrder(1, "normal", price), RangeError);
+});

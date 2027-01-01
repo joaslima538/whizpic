@@ -106,7 +106,7 @@ export default function Checkout({ order, close }) {
   const [payment, pay] = useState("pix");
   const name = input.trim();
   const title = order.title || dragonTitle(name || "Seu nome");
-  const { books, freight, total } = priceOrder(copies, delivery);
+  const { books, freight, total } = priceOrder(copies, delivery, order.price);
   const done = step === 2;
   const method = methods.find((item) => item.id === payment);
 
@@ -194,7 +194,10 @@ export default function Checkout({ order, close }) {
                 Dedicatória <small>• opcional</small>
                 <textarea
                   rows="3"
-                  maxLength={180}
+                  maxLength={order.composed ? 350 : 180}
+                  readOnly={
+                    order.composed === true && order.message !== undefined
+                  }
                   value={message}
                   onChange={(e) => write(e.target.value)}
                 />
@@ -267,7 +270,7 @@ export default function Checkout({ order, close }) {
                 {order.age && " · " + order.age + " anos"}
               </p>
               {order.ending && <p>Final escolhido · {order.ending}</p>}
-              <strong>{money(hardcover)} por livro</strong>
+              <strong>{money(order.price ?? hardcover)} por livro</strong>
             </div>
           </div>
           {step === 0 && (

@@ -3,7 +3,9 @@ import { platformAPI } from "./studio.js";
 const stamp = (at) => new Date(at).toLocaleString("pt-BR");
 const states = {
   draft: "Rascunho",
-  done: "Pronta",
+  done: "Prévia pronta",
+  complete: "Livro completo",
+  fullPaused: "Produção pausada",
   paused: "Pausada",
   cover: "Conferir capa",
   portraits: "Conferir retrato",
@@ -57,11 +59,13 @@ export async function mountQueue(host, role, esc) {
         .map(
           (
             b,
-          ) => `<div class="proof-row"><strong>${esc(states[b.state] || b.state)} · ${stamp(b.created)}</strong><p>Livro ${b.id}</p>
+          ) => `<div class="proof-row"><strong>${esc(states[b.state] || b.state)} · ${stamp(b.created)}</strong><p>Livro ${b.id} · ${b.pageCount}/12 páginas</p>
+      ${b.scores ? `<p>Conferência da família · meta de 11/12 por pessoa</p><p>${b.scores.map((s, i) => "P" + (i + 1) + " · " + (s.cover ? "capa conferida" : "conferir capa") + " · " + s.pages + "/12").join("<br>")}</p>` : ""}
       <p>${b.calls} chamadas · ${b.attempts} etapas e tentativas · ${Math.round(b.duration / 1000)} s ${admin ? " · " + money(b.cents) : ""}</p>
       ${b.purged ? "Originais apagados" : b.delivered ? "Entrega registrada em " + stamp(b.delivered) : ""}
       <div class="proof-actions">${admin ? `<button class="btn small secondary" data-action="report" data-id="${b.id}">Uso e consentimento</button><button class="btn small secondary" data-action="cost" data-id="${b.id}">Conferir custo</button>` : ""}
-      ${role !== "support" && !b.delivered && b.state === "done" ? `<button class="btn small secondary" data-action="delivery" data-id="${b.id}">Registrar entrega comprovada</button>` : ""}</div></div>`,
+      ${admin && !b.delivered && b.eligible && ["done", "fullPaused"].includes(b.state) ? `<button class="btn small" data-action="full" data-id="${b.id}">${b.full ? "Retomar livro" : "Gerar 12 páginas em teste"}</button>` : ""}
+      ${role !== "support" && !b.delivered && b.state === "complete" ? `<button class="btn small secondary" data-action="delivery" data-id="${b.id}">Registrar entrega comprovada</button>` : ""}</div></div>`,
         )
         .join("") || "<p>Nenhum livro na fila.</p>"
     }`;
@@ -107,6 +111,13 @@ export async function mountQueue(host, role, esc) {
       const { action, id } = e.target.dataset;
       if (!action) return;
       const body = { id, action };
+      if (
+        action === "full" &&
+        !confirm(
+          "Liberar este livro de teste? As ilustrações restantes consomem créditos de IA. A família não será cobrada.",
+        )
+      )
+        return;
       if (action === "cost") {
         const value = prompt(
           "Valor total da fatura para este livro, em reais, incluindo novas tentativas",

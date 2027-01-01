@@ -13,7 +13,9 @@ import {
 } from "lucide-react";
 import { platformAPI } from "../assets/piloto/studio";
 import { composeCover } from "../assets/piloto/cover";
-import { books, sampleBook, personalize } from "./books";
+import VolumeCheck from "./VolumeCheck";
+import { volumes, fillNames, shellStory } from "./volumes";
+import { books } from "./books";
 import { preparePhoto, CropPhoto } from "./PhotoPreview";
 import "./creator.css";
 import { WhizGuide, emptyGuide } from "./WhizGuide";
@@ -23,19 +25,20 @@ const shelf = [
   {
     key: "shelf-8",
     title: "O Dragão das Nuvens",
-    story: sampleBook.story,
+    story: volumes[8],
     intro:
       "Um pequeno dragão e uma estrela perdida precisam encontrar o caminho de volta para o céu.",
     cover: "/art/hero-realista.webp",
   },
   {
     key: "concha",
+    story: shellStory,
     title: "A Concha das Estrelas",
     intro:
       "Uma concha com soluço está apagando as estrelas. Quem conseguirá ajudá-la?",
     cover: "/cast/0-3-0.webp",
   },
-  ...books.map((b) => ({ ...b, key: "shelf-" + b.id })),
+  ...books.map((b) => ({ ...b, story: volumes[b.id], key: "shelf-" + b.id })),
 ];
 const person = () => ({
   name: "",
@@ -266,7 +269,7 @@ export default function BookCreator({
       }
     });
   }
-  const cast = story === "custom" ? [child, ...others] : [child];
+  const [dedication, dedicate] = useState(initial.dedication || "");
   const [compare, toggle] = useState(false);
   const [offline, reconnect] = useState(false);
   const panel = useRef(),
@@ -274,20 +277,36 @@ export default function BookCreator({
     request = useRef();
   const options = [
     ...shelf,
-    ...catalog.map((b) => ({ ...b, key: "catalog-" + b.id })),
+    ...catalog
+      .filter((b) => b.version)
+      .map((b) => ({ ...b, key: "catalog-" + b.id })),
   ];
   const custom = story === "custom";
   const selected = options.find((b) => b.key === story);
-  const complete = book?.pages.length === 2;
+  const count = custom
+    ? others.length + 1
+    : story.startsWith("catalog-")
+      ? initial.resume && balance.generation > 0 && !replacing
+        ? restored.length
+        : selected?.names?.length || restored.length || 1
+      : 1;
+  const cast = [
+    child,
+    ...Array.from({ length: count - 1 }, (_, i) => others[i] || person()),
+  ];
+  const complete = book?.pages.length >= 2;
   const scene = book?.pages[page - 1];
   const ready =
     consent &&
+    (custom || !!selected) &&
     cast.every((p) => p.name.trim() && p.photo && !p.loading) &&
     contact.guardian.trim().length > 1 &&
     /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email) &&
     /^(?:55)?[1-9]\d{9,10}$/.test(contact.phone.replace(/\D/g, ""));
   const payload = {
     story,
+    dedication,
+    edition: selected?.version,
     idea: custom ? idea : undefined,
     guide: custom ? guide : undefined,
     characters: cast.map((p) => ({
@@ -344,7 +363,7 @@ export default function BookCreator({
       draft.ref.current = {};
       setBalance({ generation: 0, limit: balance.limit });
     }
-    if (pending && job.current) discard(job.current);
+    if (pending && job.current && !balance.full) discard(job.current);
     stop();
     show(null);
     setPortraits(null);
@@ -363,6 +382,7 @@ export default function BookCreator({
     setter((p) => ({ ...p, ...patch }));
   }
   function change(value) {
+    if (value !== story) add([]);
     select(value);
     allow(false);
     fail("");
@@ -433,6 +453,9 @@ export default function BookCreator({
           generation: response.generation,
           limit: response.limit,
           delivered: response.delivered,
+          full: response.full,
+          assessment: response.assessment,
+          state: response.state,
         });
         if (response.portraits) {
           setPortraits(response.portraits);
@@ -451,6 +474,9 @@ export default function BookCreator({
             age: Number(age),
             title,
             cover: art,
+            price: response.result.price,
+            message: response.result.dedication,
+            originals: response.result.originals,
             generation: response.generation,
             pages: [],
             style: "Realismo",
@@ -516,7 +542,8 @@ export default function BookCreator({
         <div className="makerHeading">
           <div>
             <span>
-              <Sparkles size={16} /> Realismo · Prévia gratuita
+              <Sparkles size={16} /> Realismo ·{" "}
+              {balance.full ? "Livro de teste" : "Prévia gratuita"}
             </span>
             <h2 id="makerTitle">
               {complete
@@ -568,10 +595,18 @@ export default function BookCreator({
             ) : book ? (
               <div className="makerSpread" key={page + "-" + compare}>
                 <img
-                  src={compare ? child.photo : scene?.image || book.cover}
+                  src={
+                    compare === "original"
+                      ? book.originals[page]
+                      : compare
+                        ? child.photo
+                        : scene?.image || book.cover
+                  }
                   alt={
                     compare
-                      ? "Foto original"
+                      ? compare === "original"
+                        ? "Arte da coleção"
+                        : "Foto original"
                       : scene
                         ? "Ilustração da página " + page
                         : "Capa de " + book.title
@@ -600,19 +635,59 @@ export default function BookCreator({
             )}
             {book && (
               <div className="makerNav">
-                {["Capa", "Página 1", "Página 2"].map((t, i) => (
-                  <button
-                    key={i}
-                    disabled={i > book.pages.length}
-                    aria-pressed={page === i && !compare}
-                    onClick={() => {
-                      turn(i);
-                      toggle(false);
-                    }}
-                  >
-                    {t}
-                  </button>
-                ))}
+                {balance.full ? (
+                  <>
+                    <button
+                      disabled={!page}
+                      onClick={() => {
+                        turn(page - 1);
+                        toggle(false);
+                      }}
+                    >
+                      ← Anterior
+                    </button>
+                    <select
+                      aria-label="Folhear livro"
+                      value={page}
+                      onChange={(e) => {
+                        turn(Number(e.target.value));
+                        toggle(false);
+                      }}
+                    >
+                      {[
+                        "Capa",
+                        ...book.pages.map((_, i) => "Página " + (i + 1)),
+                      ].map((t, i) => (
+                        <option key={i} value={i}>
+                          {t}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      disabled={page >= book.pages.length}
+                      onClick={() => {
+                        turn(page + 1);
+                        toggle(false);
+                      }}
+                    >
+                      Próxima →
+                    </button>
+                  </>
+                ) : (
+                  ["Capa", "Página 1", "Página 2"].map((t, i) => (
+                    <button
+                      key={i}
+                      disabled={i > book.pages.length}
+                      aria-pressed={page === i && !compare}
+                      onClick={() => {
+                        turn(i);
+                        toggle(false);
+                      }}
+                    >
+                      {t}
+                    </button>
+                  ))
+                )}
               </div>
             )}
           </div>
@@ -736,6 +811,12 @@ export default function BookCreator({
                       ))}
                     </select>
                     <small>{selected?.intro}</small>
+                    {selected?.names && (
+                      <small>
+                        {count} {count === 1 ? "personagem" : "personagens"} ·{" "}
+                        {selected.age} · Realismo
+                      </small>
+                    )}
                   </label>
                 )}
                 {!custom && selected?.story && (
@@ -745,11 +826,20 @@ export default function BookCreator({
                     </summary>
                     {selected.story.map((text, i) => (
                       <p key={i}>
-                        {personalize(text, {
-                          name:
+                        {fillNames(
+                          text,
+                          cast.map(
+                            (p, k) =>
+                              p.name.trim() ||
+                              selected.names?.[k] ||
+                              selected.hero?.name ||
+                              "Lia",
+                          ),
+                        ).replaceAll(
+                          "@",
+                          () =>
                             child.name.trim() || selected.hero?.name || "Lia",
-                          age,
-                        })}
+                        )}
                       </p>
                     ))}
                   </details>
@@ -757,11 +847,13 @@ export default function BookCreator({
                 {!custom && selected?.pdf && (
                   <a
                     className="text"
-                    href={selected.pdf}
+                    href={selected.currentPDF || selected.pdf}
                     target="_blank"
                     rel="noopener"
                   >
-                    Ler o original em PDF
+                    {selected.currentPDF
+                      ? "Ler a edição completa em PDF"
+                      : "Ler o original em PDF"}
                   </a>
                 )}
                 <Character
@@ -786,11 +878,11 @@ export default function BookCreator({
                     </select>
                   </label>
                 </Character>
-                {custom &&
-                  others.map((item, i) => (
-                    <section className="extraCast" key={item.key || i}>
-                      <div className="whizLine">
-                        <strong>Personagem {i + 2} · Realismo</strong>
+                {cast.slice(1).map((item, i) => (
+                  <section className="extraCast" key={item.key || i}>
+                    <div className="whizLine">
+                      <strong>Personagem {i + 2} · Realismo</strong>
+                      {custom && (
                         <button
                           type="button"
                           className="text"
@@ -801,21 +893,23 @@ export default function BookCreator({
                         >
                           Remover
                         </button>
-                      </div>
-                      <Character
-                        index={i + 1}
-                        value={item}
-                        update={(patch) => {
-                          allow(false);
-                          add((old) =>
-                            old.map((p, k) =>
-                              k === i ? { ...p, ...patch } : p,
-                            ),
-                          );
-                        }}
-                      />
-                    </section>
-                  ))}
+                      )}
+                    </div>
+                    <Character
+                      index={i + 1}
+                      value={item}
+                      update={(patch) => {
+                        allow(false);
+                        add((old) =>
+                          Array.from(
+                            { length: Math.max(count - 1, old.length) },
+                            (_, k) => old[k] || person(),
+                          ).map((p, k) => (k === i ? { ...p, ...patch } : p)),
+                        );
+                      }}
+                    />
+                  </section>
+                ))}
                 {custom && others.length < 3 && (
                   <button
                     type="button"
@@ -831,6 +925,16 @@ export default function BookCreator({
                     + Incluir outro personagem ({cast.length}/4)
                   </button>
                 )}
+                <label>
+                  Dedicatória (opcional)
+                  <input
+                    maxLength={350}
+                    placeholder="Uma mensagem só de vocês"
+                    value={dedication}
+                    onChange={(e) => dedicate(e.target.value)}
+                  />
+                  <small>Ela ganha uma página própria no livro completo.</small>
+                </label>
                 <fieldset className="makerContact">
                   <legend>Contato do responsável</legend>
                   {[
@@ -935,18 +1039,29 @@ export default function BookCreator({
                 {child.photo && (
                   <div className="makerCompare">
                     <img src={child.photo} alt="Referência" />
-                    {custom &&
-                      others.map((o, i) => (
-                        <img
-                          key={i}
-                          src={o.photo}
-                          alt={"Referência de " + o.name}
-                        />
-                      ))}
+                    {cast.slice(1).map((o, i) => (
+                      <img
+                        key={i}
+                        src={o.photo}
+                        alt={"Referência de " + o.name}
+                      />
+                    ))}
                     <button className="text" onClick={() => toggle(!compare)}>
                       {compare ? "Voltar ao livro" : "Comparar com a foto"}
                     </button>
                   </div>
+                )}
+                {book.originals?.[page] && (
+                  <button
+                    className="text"
+                    onClick={() =>
+                      toggle(compare === "original" ? false : "original")
+                    }
+                  >
+                    {compare === "original"
+                      ? "Voltar à versão personalizada"
+                      : "Comparar com a arte da coleção"}
+                  </button>
                 )}
                 {!pending && !complete && (
                   <>
@@ -969,12 +1084,40 @@ export default function BookCreator({
                     </button>
                   </>
                 )}
-                {complete && (
+                {balance.full && (
+                  <>
+                    {balance.state === "complete" &&
+                      child.photo &&
+                      !balance.delivered && (
+                        <VolumeCheck
+                          comparing={!!compare}
+                          id={job.current}
+                          cast={cast}
+                          page={page}
+                          initial={balance.assessment}
+                          turn={(i) => {
+                            turn(i);
+                            toggle(false);
+                          }}
+                        />
+                      )}
+                    {balance.state === "complete" && (
+                      <p>Leia a dedicatória e baixe os PDFs em Meus livros.</p>
+                    )}
+                    <button className="text" onClick={library}>
+                      <BookOpen size={17} /> Abrir Meus livros
+                    </button>
+                  </>
+                )}
+                {complete && !balance.full && (
                   <>
                     <p>
                       Toque em Capa, Página 1 ou Página 2 para folhear. Você
                       pode retomar a prévia em Meus livros ou experimentar o
-                      checkout sem cobrança.
+                      checkout sem cobrança.{" "}
+                      <small>
+                        Código do livro · {job.current?.slice(0, 8)}
+                      </small>
                     </p>
                     <button
                       className="primary"
@@ -1002,34 +1145,39 @@ export default function BookCreator({
                 Retomar prévia
               </button>
             )}
-            {!pending && balance.generation > 0 && !balance.delivered && (
-              <div className="makerBalance">
-                <small>
-                  {remaining
-                    ? remaining +
-                      " de " +
-                      balance.limit +
-                      " gerações restantes nesta prévia. Refazer um retrato também usa uma geração."
-                    : "Limite de gerações desta prévia atingido."}
-                </small>
-                {remaining > 0 && (book || portraits) && (
-                  <button
-                    className="text"
-                    onClick={async () => {
-                      await confirmations.current;
-                      if (!request.current?.signal.aborted) reset(true);
-                    }}
-                  >
-                    Trocar foto desta prévia
-                  </button>
-                )}
-              </div>
-            )}
+            {!pending &&
+              balance.generation > 0 &&
+              !balance.delivered &&
+              !balance.full && (
+                <div className="makerBalance">
+                  <small>
+                    {remaining
+                      ? remaining +
+                        " de " +
+                        balance.limit +
+                        " gerações restantes nesta prévia. Refazer um retrato também usa uma geração."
+                      : "Limite de gerações desta prévia atingido."}
+                  </small>
+                  {remaining > 0 && (book || portraits) && (
+                    <button
+                      className="text"
+                      onClick={async () => {
+                        await confirmations.current;
+                        if (!request.current?.signal.aborted) reset(true);
+                      }}
+                    >
+                      Trocar foto desta prévia
+                    </button>
+                  )}
+                </div>
+              )}
             {(book || portraits || pending || replacing) && (
               <button className="makerReset" onClick={() => reset(false)}>
                 <RefreshCw size={15} />
                 {pending
-                  ? "Cancelar criação"
+                  ? balance.full
+                    ? "Sair da leitura"
+                    : "Cancelar criação"
                   : complete
                     ? "Criar outra história"
                     : "Começar outra história"}

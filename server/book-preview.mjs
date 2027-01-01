@@ -1,10 +1,17 @@
-import { books, personalize, sampleBook } from "../src/books.js";
-import { PilotError, validateBrief, containsName } from "./engine.mjs";
+import { volumes } from "../src/volumes.js";
+import { editionPlan, shelfArt } from "./editions.mjs";
+import { books, sampleBook } from "../src/books.js";
+import {
+  PilotError,
+  validateBrief,
+  containsName,
+  editorialVersion,
+} from "./engine.mjs";
 import { collectionPlan, directProof } from "./proof-story.mjs";
 import { portrait, approvedImages } from "./portraits.mjs";
 import { describeCast } from "./profiles.mjs";
 
-// The quick shelf has four fixed paragraphs per book. Use its actual text
+// The quick shelf has twelve fixed paragraphs per book. Use its actual text
 // instead of letting a language model rewrite an existing family selection.
 const settings = [
   [
@@ -44,7 +51,7 @@ const settings = [
     "Jaqueta amarela de aviador e cachecol vermelho",
   ],
 ];
-function shelfPlan(id, person, age) {
+function shelfPlan(id, person) {
   const book = books[id] || {
     ...sampleBook,
     title: "O Dragão das Nuvens",
@@ -67,8 +74,8 @@ function shelfPlan(id, person, age) {
     styleGuide:
       "WhizPic. Luz dourada suave, texturas ricas e profundidade cinematográfica no cenário ilustrado.",
     cover: { ...base, action: book.intro },
-    pages: book.story.map((line, i) => {
-      const body = personalize(line, { name: person.name, age });
+    pages: volumes[id].map((line, i) => {
+      const body = line.replaceAll("@", () => person.name);
       return {
         ...base,
         heading: book.title,
@@ -87,7 +94,7 @@ export async function prepareBook(input, catalog, draft = false) {
   if (
     !Array.isArray(characters) ||
     characters.length < 1 ||
-    characters.length > (story === "custom" ? 4 : 1)
+    characters.length > 4
   )
     throw new PilotError("Confira as personagens do livro.");
   const custom = story === "custom";
@@ -129,7 +136,7 @@ export async function prepareBook(input, catalog, draft = false) {
     consent,
     style: "realista",
     theme: "Aventura",
-    count: shelf ? 4 : 12,
+    count: 12,
     readingAge: age,
     audience: age <= 5 ? "2–5" : "6–10",
     tone: "Infantil",
@@ -148,6 +155,8 @@ export async function prepareBook(input, catalog, draft = false) {
       (p) =>
         !p.name ||
         p.name.length > 28 ||
+        /[{}@\r\n]/.test(p.name) ||
+        !/\p{L}/u.test(p.name) ||
         !Array.isArray(p.photos) ||
         !p.photos.length,
     )
@@ -156,14 +165,33 @@ export async function prepareBook(input, catalog, draft = false) {
   const refs = brief.characters.flatMap((c) => c.photos);
   if (new Set(refs).size !== refs.length)
     throw new PilotError("Use uma foto diferente para cada referência.");
-  validateBrief(brief, !shelf);
-  let source;
+  validateBrief(brief, true);
+  const dedication = input.dedication ?? "";
+  if (typeof dedication !== "string" || dedication.length > 350)
+    throw new PilotError("Use até 350 caracteres na dedicatória.");
+  let edition;
+  if (!custom && !fromPDF && characters.length !== 1)
+    throw new PilotError("Confira as personagens do livro.");
   if (fromPDF) {
     const item = await catalog.get(story.slice(8));
-    if (!draft) source = { title: item.title, pdf: await catalog.pdf(item) };
+    edition = await catalog.edition(item);
+    if (!edition || edition.names.length !== characters.length)
+      throw new PilotError("Confira as vagas da edição escolhida.");
+    if (input.edition && edition.version !== input.edition)
+      throw new PilotError(
+        "A edição foi atualizada. Reabra a coleção para conferir.",
+        409,
+      );
     brief.premise += " Preserve a história do livro " + item.title + ".";
   }
-  return { brief, story, source, guide };
+  return {
+    brief,
+    story,
+    edition,
+    guide,
+    dedication: dedication.trim(),
+    editorialVersion,
+  };
 }
 
 export async function makePortraits(
@@ -191,11 +219,32 @@ export async function makePortraits(
   }
 }
 
-function verified(answer) {
-  if (answer.critical !== false)
+export function validateVolume(plan, cast) {
+  if (
+    plan?.pages?.length !== 12 ||
+    cast.some(
+      (p) =>
+        !containsName(plan.title, p.name) ||
+        plan.pages.some((page) => !containsName(page.body, p.name)),
+    )
+  )
+    throw new PilotError("Confira os nomes na capa e nas doze páginas.");
+}
+async function references(book, index) {
+  const baseArt =
+    book.edition?.art[index + 1] || (await shelfArt(book.story, index));
+  return { baseArt, verifyCast: true };
+}
+function verified(answer, book, index) {
+  if (answer.critical !== false || !answer.image)
     throw new PilotError(
       "A ilustração não passou pela conferência visual. Tente novamente ou escolha uma foto com boa luz.",
     );
+  (book.checks ??= {})[index] = {
+    faces: answer.faces,
+    composition: answer.composition,
+    at: Date.now(),
+  };
   return answer.image;
 }
 
@@ -206,19 +255,28 @@ export async function makeCover(
   signal,
   checkpoint = async () => {},
 ) {
-  const { brief, story, source, cast } = book;
+  const { brief, story, cast } = book;
   const portraits = approvedImages(book);
   if (!book.plan) {
     signal.throwIfAborted();
     let plan;
     if (story === "concha") plan = collectionPlan(cast[0]);
     else if (story.startsWith("shelf-"))
-      plan = shelfPlan(Number(story.slice(6)), cast[0], brief.readingAge);
+      plan = shelfPlan(Number(story.slice(6)), cast[0]);
+    else if (book.edition) plan = editionPlan(book.edition, cast);
     else {
       update("Escrevendo a história");
-      ({ plan } = await engine.plan(brief, update, source, true));
+      if (story !== "custom")
+        throw new PilotError("Reabra a coleção para usar a edição completa.");
+      const written = await engine.plan(brief, update, null, true);
+      if (written.accepted === false)
+        throw new PilotError(
+          "O texto precisa de nova revisão editorial. Tente novamente.",
+        );
+      plan = written.plan;
+      book.editorialVersion = editorialVersion;
     }
-    book.plan = directProof(plan, cast);
+    book.plan = book.edition ? plan : directProof(plan, cast);
     if (cast.length === 1 && !containsName(book.plan.title, cast[0].name))
       book.plan.title = cast[0].name + " • " + book.plan.title;
     if (cast.length > 1 && book.plan.title.length > 140)
@@ -229,19 +287,40 @@ export async function makeCover(
       delete book.plan;
       throw new PilotError("O título ficou longo demais. Tente novamente.");
     }
+    try {
+      validateVolume(book.plan, cast);
+    } catch (error) {
+      delete book.plan;
+      throw error;
+    }
     delete book.source;
     await checkpoint();
   }
   signal.throwIfAborted();
   const image = verified(
     await engine.illustration(
-      { brief, plan: book.plan, portraits, index: -1 },
+      {
+        brief,
+        plan: book.plan,
+        portraits,
+        index: -1,
+        ...(await references(book, -1)),
+      },
       update,
       null,
       true,
     ),
+    book,
+    -1,
   );
-  return { title: book.plan.title, cover: image, pages: [] };
+  return {
+    title: book.plan.title,
+    cover: image,
+    pages: [],
+    dedication: book.dedication,
+    price: book.edition?.price,
+    names: cast.map((p) => p.name),
+  };
 }
 
 export async function makePages(
@@ -251,9 +330,11 @@ export async function makePages(
   update,
   signal,
   checkpoint = async () => {},
+  target = 2,
 ) {
   const { brief, plan } = book;
-  for (let index = result.pages.length; index < 2; index++) {
+  if (target > 2) validateVolume(plan, book.cast);
+  for (let index = result.pages.length; index < target; index++) {
     signal.throwIfAborted();
     const image = verified(
       await engine.illustration(
@@ -263,11 +344,14 @@ export async function makePages(
           index,
           portraits: approvedImages(book),
           anchor: result.cover,
+          ...(await references(book, index)),
         },
         update,
         null,
         true,
       ),
+      book,
+      index,
     );
     const { heading, body } = plan.pages[index];
     result.pages.push({ image, heading, body });

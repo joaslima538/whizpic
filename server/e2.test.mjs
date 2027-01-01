@@ -497,3 +497,213 @@ test("E3 • rascunho autorizado, outro aparelho, quatro personagens, troca de f
   await b(draft, { ...start, revision: retry.revision }, "POST", 409);
   assert.equal((await a("/api/family/books")).books.length, 1);
 });
+
+for (const custom of [false, true])
+  test(
+    "E4 • " +
+      (custom ? "Crie do Zero" : "Coleção") +
+      " • quatro rostos, retomada na página 8, 16 folhas e leitura privada",
+    async (t) => {
+      const { default: sharp } = await import("sharp");
+      const image =
+        "data:image/jpeg;base64," +
+        (
+          await sharp(new URL("./style-3d.jpg", import.meta.url).pathname)
+            .resize(128)
+            .jpeg()
+            .toBuffer()
+        ).toString("base64");
+      const calls = [];
+      const names = ["Ana", "Isa", "Rui", "Léo"];
+      const people = names.map((name, i) => ({
+        name,
+        photos: [
+          "data:image/jpeg;base64," +
+            Buffer.from([255, 216, 255, i, 255, 217]).toString("base64"),
+        ],
+      }));
+      let failed = false;
+      const { client } = await pilot(t, {
+        engine: {
+          ...engine,
+          portrait: async () => image,
+          plan: async () => {
+            assert.ok(custom);
+            return {
+              accepted: true,
+              plan: {
+                title: "O jardim",
+                cover: {},
+                pages: Array.from({ length: 12 }, (_, i) => ({
+                  body: names.join(", ") + " e o jardim " + i,
+                  heading: "Cena",
+                })),
+              },
+            };
+          },
+          illustration: async ({
+            index,
+            anchor,
+            portraits,
+            brief,
+            baseArt,
+            verifyCast,
+          }) => {
+            calls.push(index);
+            assert.equal(verifyCast, true);
+            assert.deepEqual(brief.characters, people);
+            assert.deepEqual(
+              portraits,
+              names.map(() => image),
+            );
+            assert.equal(!!baseArt, !custom);
+            if (index >= 0) assert.equal(anchor, image);
+            if (index === 7 && !failed) {
+              failed = true;
+              return { critical: true, image };
+            }
+            return { critical: false, image };
+          },
+        },
+      });
+      const admin = client(),
+        user = client(),
+        stranger = client();
+      await admin("/api/admin/session", { code: "local-only-admin" });
+      await user("/api/pilot/status");
+      await stranger("/api/pilot/status");
+      const api = "/api/admin/editions",
+        create = "/api/pilot/book",
+        queue = "/api/admin/queue";
+      let data = {
+        ...input,
+        story: "custom",
+        characters: people,
+        idea: "Quatro amigos cuidam do jardim das abelhas.",
+        dedication: "Para minha turma, com amor.",
+      };
+      if (!custom) {
+        const edition = {
+          action: "publish",
+          approved: true,
+          title: "{1} e o quintal",
+          intro: "A horta de {2}",
+          age: "4 a 8 anos",
+          names: ["Nina", "Bia", "Dani", "Tom"],
+          price: 13790,
+          art: Array(13).fill(image),
+          pages: Array.from({ length: 12 }, (_, i) => ({
+            body:
+              "{1}, {2}, {3} e {4} viram {1} plantar a semente " +
+              (i + 1) +
+              ".",
+            direction: "Horta",
+          })),
+        };
+        await user(api, edition, "POST", 401);
+        for (const invalid of [
+          { names: [] },
+          { pages: edition.pages.slice(1) },
+          { price: -1 },
+          { title: "Nina e o quintal" },
+          { approved: false },
+          { art: [] },
+          {
+            pages: edition.pages.map((p) => ({
+              ...p,
+              body: "{1}, {2} e {3}.",
+            })),
+          },
+        ])
+          await admin(api, { ...edition, ...invalid }, "POST", 400);
+        const published = await admin(api, edition, "POST", 201);
+        const entry = (await user("/api/collections")).find(
+          (b) => b.id === published.id,
+        );
+        assert.equal(entry.story.length, 12);
+        assert.equal(entry.names.length, 4);
+        assert.equal((await user(entry.pdf)).subarray(0, 4).toString(), "%PDF");
+        data = {
+          ...data,
+          story: "catalog-" + published.id,
+          edition: published.version,
+        };
+        await user(
+          create,
+          { ...data, characters: people.slice(1) },
+          "POST",
+          400,
+        );
+        await user(create, { ...data, edition: "anterior" }, "POST", 409);
+      }
+      const { id } = await user(create, data, "POST", 202);
+      const path = "/api/pilot/jobs/" + id,
+        book = "/api/family/books/" + id;
+      const stage = (state) =>
+        poll(
+          () => user(path),
+          (j) => j.state === state,
+        );
+      const { portraits } = await stage("portraits");
+      if (!custom) {
+        const original = await admin(api, {
+          action: "load",
+          id: data.story.slice(8),
+        });
+        const edit = {
+          ...original,
+          action: "publish",
+          approved: true,
+          price: 3999,
+          title: "Outra história",
+        };
+        await admin(api, edit, "POST", 201);
+        await admin(api, edit, "POST", 409);
+        await admin(
+          "/api/admin/collections/" + original.id,
+          { active: false },
+          "PATCH",
+        );
+      }
+      await user(
+        path + "/cover",
+        { versions: portraits.map((p) => p.version) },
+        "POST",
+        202,
+      );
+      const cover = await stage("cover");
+      names.forEach((n) => assert.ok(cover.result.title.includes(n)));
+      if (!custom) assert.equal(cover.result.price, 13790);
+      await user(path + "/pages", { approved: true }, "POST", 202);
+      await stage("done");
+      await user((await user(book + "/print", {})).url, null, "GET", 404);
+      await user(queue, { id, action: "full" }, "POST", 401);
+      await admin(queue, { id, action: "full" }, "POST", 202);
+      assert.equal((await stage("fullPaused")).result.pages.length, 7);
+      await admin(queue, { id, action: "full" }, "POST", 202);
+      const j = await stage("complete");
+      assert.equal(j.result.pages.length, 12);
+      assert.equal(j.result.dedication, data.dedication);
+      assert.deepEqual(calls, [-1, 0, 1, 2, 3, 4, 5, 6, 7, 7, 8, 9, 10, 11]);
+      if (!custom)
+        assert.equal(
+          j.result.pages[11].body,
+          "Ana, Isa, Rui e Léo viram Ana plantar a semente 12.",
+        );
+      await admin(queue, { id, action: "full" }, "POST", 409);
+      await user(create, { ...data, id, revision: j.revision }, "POST", 409);
+      const values = [true, true, true, false];
+      const review = { person: 3, page: 12, values };
+      await stranger(book + "/review", review, "POST", 404);
+      await user(book + "/review", { ...review, page: 13 }, "POST", 400);
+      await user(book + "/review", review);
+      assert.deepEqual((await user(path)).assessment["3-12"], values);
+      for (const asset of ["pdf", "print"]) {
+        const { url } = await user(book + "/" + asset, {});
+        await stranger(url, null, "GET", 404);
+        const pdf = (await user(url)).toString("latin1");
+        assert.equal(pdf.match(/\/Type \/Page\b/g).length, 16);
+        assert.equal(pdf.includes("/TrimBox"), asset === "print");
+      }
+    },
+  );
