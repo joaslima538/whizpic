@@ -46,3 +46,25 @@ Use o Web Service Node na branch `prototipo-render`, com `npm run build` e `npm 
 O plano gratuito do Render tem disco efêmero. Para preservar uploads ao reiniciar ou publicar uma nova versão, monte um volume persistente e configure `WHIZPIC_DATA_DIR` para o caminho desse volume.
 
 O painel administrativo registra sessões do estúdio e resultados das tarefas de IA com gráficos de 7 e 30 dias. A lista de acessos mostra o nome informado pelo perfil local e um identificador da sessão. Esses registros começam após a instalação da versão do painel e usam o mesmo diretório do catálogo.
+
+## Marco 2 · prova de conceito privada
+
+Acesse **Administração → Prova de conceito** em `/#/admin/proofs`. O comparador público permanece em Realismo. Apenas a prova privada permite comparar ilustração digital com Realismo em 12 páginas. Os livros de demonstração publicados não são substituídos.
+
+### Configuração e proteção
+
+- Configure `WHIZPIC_ADMIN_CODE` com pelo menos 12 caracteres e diferente de `WHIZPIC_PILOT_CODE`. A chave legada continua servindo ao painel antigo. Use `OPENAI_API_KEY` no servidor para gerar arte e texto.
+- Use uma única instância do piloto, acesso restrito, HTTPS e diretório privado persistente em `WHIZPIC_DATA_DIR`, fora de `dist`. O disco gratuito do Render pode se perder ao reiniciar. O servidor renova as sessões após reinícios.
+- Use somente imagens autorizadas, em conformidade com os termos de tratamento da contratante e do provedor. Administradores autenticados compartilham as amostras. O consentimento declarado e a data ficam no registro da prova. Mantenha a autorização original em local protegido.
+- Fotos, textos, referências e resultados ficam em arquivos privados no servidor, sem criptografia adicional da aplicação. O acesso expira em 7 dias. O piloto limpa os arquivos expirados na inicialização, na consulta e a cada hora enquanto estiver em funcionamento. É possível excluir uma prova antes. Downloads, backups e dados do provedor têm controles independentes. Não publique o PDF, a fatura ou o relatório.
+
+### Roteiro de validação
+
+1. Comece pelo Realismo. Reserve os números 1, 2 e 3 para três crianças diferentes. Repita cada número nos dois produtos e nos dois estilos para uma matriz de 12 amostras. Essa matriz é uma proposta de teste interna. A contagem não detecta crianças repetidas.
+2. Na Coleção, a história interna **A Concha das Estrelas** mantém o texto fixo e substitui o nome. É uma obra de teste, sujeita à validação editorial da contratante. Em Crie do Zero, use uma ideia com pelo menos 50 caracteres e um segundo personagem personalizado. Ao comparar estilos, use as mesmas fotos e o mesmo relato. O texto do Crie do Zero pode variar entre execuções.
+3. Autorize uma foto frontal e, se possível, outra em três quartos de cada pessoa. Confira as fichas, o roteiro e os nomes. A verificação de qualidade e a revisão de cena são auxiliares. Se a referência estiver inadequada, exclua a prova e envie outra.
+4. Gere a capa e peça à família que avalie cada rosto. Marque separadamente olhos, cabelo, pele, reconhecimento e nomes. A aprovação da capa libera o miolo. A primeira página gerada fixa a capa para o restante do livro. As fotos originais têm prioridade em cada chamada. Não há identificação biométrica nem porcentagem automática de semelhança.
+5. Gere uma página ou continue em sequência com a tela aberta. A tarefa atual termina no servidor se a aba fechar. Reabra a prova para continuar. O motor pode repetir uma imagem por divergência crítica e a sequência pausa se a revisão falhar ou apontar problema crítico persistente. Observe o limite global por hora. Cada prova completa requer pelo menos 14 tarefas, cada uma com uma ou mais chamadas faturáveis.
+6. Avalie a capa e todas as páginas. Confira os ângulos, o corpo inteiro e a mudança de roupa. O painel exige reconhecimento e nomes em todas as cenas, além de olhos, cabelo e pele simultaneamente fiéis em pelo menos 11 de 12 páginas por pessoa e na capa. Esses controles internos são conservadores. A avaliação da contratante prevalece. Ao refazer uma imagem, a avaliação daquela cena e o fechamento financeiro são invalidados.
+7. Exporte o PDF para avaliação privada e o JSON de uso. O relatório registra chamadas, modelos, identificadores de requisição, tentativas e uso informado pelo provedor. O índice -2 representa a preparação, -1 a capa e 0 a 11 o miolo. Uma chamada sem resposta pode exigir conciliação com o provedor. Some o custo inicial de texto e revisões, o de imagens e as tentativas extras sem duplicar valores. Informe os valores em reais e a referência da fatura e da meta escrita. No JSON os custos são em centavos. Não há estimativa automática de preço nem integração com a fatura.
+8. Leve o resultado por produto à contratante. Registre à parte a decisão sobre o estilo de lançamento, o custo por produto e o aceite expresso do Marco 2. O indicador interno de prontidão não constitui aceite.

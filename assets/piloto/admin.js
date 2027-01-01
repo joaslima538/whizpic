@@ -1,3 +1,4 @@
+import {mountProofs} from './proofs.js';
 import {platformAPI,saveCollection} from './studio.js';
 import {filePicker} from './upload.js';
 
@@ -5,6 +6,7 @@ const paths={
   overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   users:'M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2m19 0v-2a4 4 0 0 0-3-4M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0m3-4a4 4 0 0 1 0 8',
   collections:'M12 5C9 3 6 3 3 4v15c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1v15',
+  proofs:'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12 M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
   production:'M3 12h4l3-7 4 14 3-7h4',
   settings:'M4 7h16M4 17h16M8 4v6m8 4v6',
   create:'m12 2 2.4 7.6L22 12l-7.6 2.4L12 22l-2.4-7.6L2 12l7.6-2.4z'
@@ -13,6 +15,7 @@ const icon=key=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[ke
 const sections={
   overview:['Visão geral','Acompanhe os acessos e a produção de livros.'],
   collections:['Coleção WhizPic','Publique novos livros ou organize o catálogo.'],
+  proofs:['Prova de conceito','Confira a continuidade de cada personagem e registre o custo por livro.'],
   create:['Piloto da coleção','Crie, revise e salve um livro para publicar no catálogo.'],
   users:['Usuários e acessos','Perfis informados no estúdio e sessões registradas no período.'],
   production:['Produção','Acompanhe a atividade recente do motor de IA.'],
@@ -123,6 +126,7 @@ export async function adminView(site,key,escape,mount,leave) {
       <section class="admin-card admin-create-card"><h2>Criar um livro</h2><a class="btn secondary" href="#/admin-create">Abrir piloto da coleção</a></section></div></div>`;
   }
   function draw() {
+    if (key==='proofs') return mountProofs(host,escape,data.engineReady);
     if (key==='create') { mount(host);return; }
     if (key==='overview') host.innerHTML=overview();
     if (key==='users') host.innerHTML=`<div class="admin-single-chart">${chart('Sessões por dia','sessions')}</div>${userTable()}`;

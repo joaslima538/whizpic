@@ -431,7 +431,7 @@ function render() {
     if (state.account) return go('/home');
     return auth(page === 'login');
   }
-  if (page==='admin') return admin(['users','collections','production','settings'].includes(id)?id:'overview');
+  if (page==='admin') return admin(['users','collections','proofs','production','settings'].includes(id)?id:'overview');
   if (page==='admin-create') return admin('create');
   if (!state.account) {
     if (['create','collection'].includes(page)) {

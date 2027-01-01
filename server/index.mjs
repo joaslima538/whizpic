@@ -1,3 +1,4 @@
+import {createProofs} from './proofs.mjs';
 import {createServer} from 'node:http';
 import {timingSafeEqual,randomUUID,createHmac} from 'node:crypto';
 import {createReadStream} from 'node:fs';
@@ -46,6 +47,14 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
   const secret = Buffer.from(accessCode || '');
   let running = 0;
   let starts = [];
+  const proofs=createProofs(dataDirectory,engine,()=>{
+    if (!engine) throw new PilotError('Configure o motor de geração antes de iniciar a prova.',503);
+    expire();
+    if (running>=2 || starts.length>=hourlyLimit) throw new PilotError('Limite de geração atingido. Retome a prova mais tarde.',429);
+    starts.push(Date.now());
+    running++;
+    return ()=>{running--;};
+  });
 
   function authorized(header) {
     const candidate = Buffer.from(header?.startsWith('Bearer ') ? header.slice(7) : '');
@@ -53,7 +62,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
   }
 
   const adminSecret=Buffer.from(adminCode || '');
-  const sessionSecret=secret.length>=12?secret:Buffer.from(randomUUID());
+  const sessionSecret=Buffer.from(randomUUID());
   const cookie=(req,name)=>req.headers.cookie?.split(/;\s*/).find(part=>part.startsWith(name+'='))?.slice(name.length+1);
   function signature(value) { return createHmac('sha256',sessionSecret).update(value).digest('hex'); }
   function session(req,role) {
@@ -85,6 +94,16 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       return json(res,200,{authorized:true});
     }
     if (path.startsWith('/api/admin/') && !admin) throw new PilotError('Entre como administrador.',401);
+    const proof=/^\/api\/admin\/proofs(?:\/([a-f0-9-]{36})(?:\/(status|report|-1|[0-9]|1[01]))?)?$/.exec(path);
+    if (proof) {
+      if (adminCode===accessCode) throw new PilotError('Configure WHIZPIC_ADMIN_CODE separado da chave do piloto para proteger as fotos das provas.',503);
+      if (resolve(dataDirectory)===resolve(root)||resolve(dataDirectory).startsWith(resolve(root)+sep)) {
+        throw new PilotError('Escolha um diretório de dados fora da pasta pública.',503);
+      }
+      const body=req.method==='GET'?null:await readBody(req,proof[1]?16384:7000000);
+      const result=await proofs.handle(req.method,proof[1],proof[2],body);
+      return json(res,result.started?202:200,result);
+    }
     if (path==='/api/admin/session' && req.method==='DELETE') {
       res.setHeader('Set-Cookie','whiz_admin=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
       return json(res,200,{authorized:false});
@@ -117,6 +136,9 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     starts = starts.filter(start => start > now - 3600000);
   }
 
+  const purge=()=>proofs.list().catch(()=>console.error('Falha ao conferir a validade das provas.'));
+  void purge();
+  const proofCleanup=setInterval(purge,3600000).unref();
   const cleanup = setInterval(expire,60000).unref();
 
   // One upload, one session-scoped job. Reserve the cost of all requested
@@ -286,7 +308,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
         {error:error instanceof PilotError ? error.message : 'Falha ao atender a solicitação.'});
     }
   });
-  server.on('close',()=>clearInterval(cleanup));
+  server.on('close',()=>{clearInterval(cleanup);clearInterval(proofCleanup);});
   return server;
 }
 
