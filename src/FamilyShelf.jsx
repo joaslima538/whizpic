@@ -8,6 +8,7 @@ const call = (path, body, method = "POST") =>
     body ? { method, body: JSON.stringify(body) } : {},
   );
 const labels = {
+  draft: "Rascunho",
   running: "Em criação",
   failed: "Rever dados",
   paused: "Retomar páginas",
@@ -16,6 +17,25 @@ const labels = {
   done: "Prévia pronta",
 };
 
+function ShelfCover({ id }) {
+  const [src, show] = useState("");
+  useEffect(() => {
+    let active = true;
+    call("books/" + id + "/cover", {})
+      .then(({ url }) => {
+        if (active) show(url);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  return src ? (
+    <img className="shelfThumb" alt="" src={src} onError={() => show("")} />
+  ) : (
+    <BookOpen />
+  );
+}
 export default function FamilyShelf({ create, onCount }) {
   const [data, show] = useState(),
     [error, fail] = useState(""),
@@ -34,6 +54,15 @@ export default function FamilyShelf({ create, onCount }) {
       ),
     );
   }, []);
+  const creating = data?.books.some((item) => item.state === "running");
+  useEffect(() => {
+    if (!creating) return;
+    const timer = setInterval(() => {
+      if (!document.hidden)
+        refresh().catch(() => fail("Sem conexão com a estante."));
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [creating]);
   async function act(task) {
     if (busy) return;
     working(true);
@@ -55,7 +84,7 @@ export default function FamilyShelf({ create, onCount }) {
     });
     if (!response.ok) throw Error();
     const draft = await response.json();
-    if (item.state === "failed") delete draft.resume;
+    if (draft.state === "failed") delete draft.resume;
     create(draft);
   }
   const list = data?.books || [];
@@ -72,14 +101,18 @@ export default function FamilyShelf({ create, onCount }) {
             className="cloudOpen"
             onClick={() => act(() => open(item))}
           >
-            <BookOpen />
+            {item.hasCover ? <ShelfCover id={item.id} /> : <BookOpen />}
             <span>
-              {item.title}
+              {item.state === "draft"
+                ? item.story === "custom"
+                  ? "Crie do Zero"
+                  : "Coleção WhizPic"
+                : item.title}
               <small>
                 {item.name ? "Para " + item.name : "Livro entregue"}
               </small>
             </span>
-            <b>{labels[item.state]}</b>
+            <b>{item.delivered ? "Entregue" : labels[item.state]}</b>
           </button>
           <div className="cloudLinks">
             {item.state === "done" && (

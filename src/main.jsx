@@ -33,11 +33,16 @@ import "./checkout.css";
 import { useCheckoutPage } from "./useCheckoutPage";
 import "./adventures.css";
 
+// Start before mounting the gallery and before the service worker fills the
+// offline image cache. Avoid competing with all of the cover requests.
+const initialCatalog = platformAPI("collections", { priority: "high" }).catch(
+  () => null,
+);
 const categories = ["Todas", ...new Set(books.map((b) => b.category))];
 const steps = [
   [
     "Escolha a aventura",
-    "Escolha uma história da coleção ou invente uma aventura com até dois personagens.",
+    "Escolha uma história da coleção ou invente uma aventura com até quatro personagens.",
   ],
   [
     "Apresente o protagonista",
@@ -45,13 +50,17 @@ const steps = [
   ],
   [
     "Abra seu livro",
-    "Confira a capa e aprove para ver as duas primeiras páginas ilustradas. Salve a prévia em Meus livros.",
+    "Confira a capa e aprove para ver as duas primeiras páginas ilustradas. A prévia fica em Meus livros.",
   ],
 ];
 const faq = [
   [
     "Como meu filho aparece nas ilustrações?",
     "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Escolha a história e autorize a criação da capa e de duas páginas em Realismo. O rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. A semelhança pode variar.",
+  ],
+  [
+    "Qual a diferença entre Coleção e Crie do Zero?",
+    "A Coleção tem textos definidos e permite personalizar os nomes e pedir correções pontuais de imagem no livro completo. No Crie do Zero, você conta a aventura e poderá editar o texto de cada página, solicitar correções pontuais e gerar o livro completo mais uma vez. No piloto, você testa a prévia e simula o pedido.",
   ],
   [
     "Posso criar sem enviar uma foto?",
@@ -315,6 +324,7 @@ function Collection({ open, category, filter, checkout }) {
                 selected={reading}
                 openBook={openBook}
               />
+              <p className="bookIntro">{b.intro}</p>
               <span className="bookDetails">
                 {b.category} · {b.age}
               </span>
@@ -342,21 +352,18 @@ function Collection({ open, category, filter, checkout }) {
 function Originals({ create, catalog, setCatalog }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
-    const controller = new AbortController();
-    platformAPI("collections", { signal: controller.signal })
-      .then(setCatalog)
-      .catch(() => {
-        if (!controller.signal.aborted) setFailed(true);
-      });
-    return () => controller.abort();
+    initialCatalog.then((items) =>
+      items ? setCatalog(items) : setFailed(true),
+    );
   }, []);
   return (
     <section className="wrap originals" id="estudio">
       <div className="studioIntro">
         <h2>Crie do seu jeito</h2>
         <p>
-          Conte uma ideia da família ou escolha um dos nossos originais para
-          criar uma versão personalizada.
+          Na Coleção, a aventura já está escrita. No Crie do Zero, a Whiz ajuda
+          a transformar uma lembrança em uma história inédita com até quatro
+          personagens.
         </p>
         <button className="primary" onClick={() => create({ story: "custom" })}>
           <Sparkles size={18} /> Criar do zero
@@ -382,6 +389,7 @@ function Originals({ create, catalog, setCatalog }) {
               )}
               <div>
                 <h3>{item.title}</h3>
+                {item.intro && <p className="originalIntro">{item.intro}</p>}
                 <button
                   className="text"
                   onClick={() => create({ story: "catalog-" + item.id })}

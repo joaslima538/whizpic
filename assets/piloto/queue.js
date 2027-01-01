@@ -2,6 +2,7 @@ import { platformAPI } from "./studio.js";
 
 const stamp = (at) => new Date(at).toLocaleString("pt-BR");
 const states = {
+  draft: "Rascunho",
   done: "Pronta",
   paused: "Pausada",
   cover: "Conferir capa",
@@ -25,7 +26,7 @@ export async function mountQueue(host, role, esc) {
   host.append(panel);
   panel.textContent = "Carregando a fila…";
   try {
-    const { database, books, events, days, backup, persistentData } =
+    const { database, books, events, days, limit, backup, persistentData } =
       await platformAPI("admin/queue");
     const grouped = new Map();
     for (const item of books) {
@@ -45,6 +46,7 @@ export async function mountQueue(host, role, esc) {
       admin
         ? `<p>Cópia diária · ${backup?.error ? "Falha ao gravar" : backup?.enabled ? backup.last || "Agendada" : "Destino externo não configurado"}</p>
       <form><label>Apagar fotos originais após a entrega (dias)<input type="number" required min="1" max="365" value="${days}"></label><button class="btn small">Salvar prazo</button></form>
+      <form data-generation-limit><label>Gerações por prévia (inclui a primeira)<select name="limit">${Array.from({ length: 10 }, (_, i) => `<option ${i + 1 === limit ? "selected" : ""}>${i + 1}</option>`).join("")}</select></label><button class="btn small">Salvar limite</button></form>
       <details><summary>Consumo por estante · até 100 livros recentes</summary>${Array.from(grouped, ([id, s]) => `<p>${id} · ${s.calls} chamadas · ${money(s.cost)} conferidos · ${s.pending} pendentes</p>`).join("")}</details>
       <details><summary>Últimos registros de auditoria</summary>${events.map((e) => `<p>${stamp(e.at)} · ${esc(e.actor)} · ${esc(e.action)} ${esc(e.subject)}</p>`).join("")}</details>`
         : ""
@@ -71,6 +73,19 @@ export async function mountQueue(host, role, esc) {
       panel.querySelector("[role=alert]").textContent = e.message;
     };
     panel.querySelector("[data-update]").onclick = refresh;
+    panel
+      .querySelector("[data-generation-limit]")
+      ?.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        try {
+          await post("preview-limit", {
+            limit: Number(e.currentTarget.elements.limit.value),
+          });
+          refresh();
+        } catch (err) {
+          fail(err);
+        }
+      });
     panel.querySelector("form")?.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (

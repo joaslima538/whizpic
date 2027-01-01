@@ -259,3 +259,77 @@ test("prévia não aprova imagem com alerta crítico ou conferência indisponív
     assert.equal(result.pages.length, 0);
   }
 });
+
+test("E3 • motor mantém quatro identidades e dois ângulos por pessoa na capa e nas cenas", async () => {
+  const { createEngine } = await import("./engine.mjs");
+  const { directProof } = await import("./proof-story.mjs");
+  const ref = (i) =>
+    "data:image/jpeg;base64," +
+    Buffer.from([255, 216, 255, i, 255, 217]).toString("base64");
+  const characters = ["Ana", "Isa", "Rui", "Léo"].map((name, i) => ({
+    name,
+    gender: i < 2 ? "feminino" : "masculino",
+    photos: [ref(i), ref(i + 4)],
+  }));
+  const { brief } = await prepareBook({ ...input, characters });
+  const plan = collectionPlan({ id: "P1", name: "Ana" });
+  for (const page of plan.pages) page.body += " Isa, Rui e Léo sorriram.";
+  const directed = directProof(
+    plan,
+    characters.map(({ name, gender }, i) => ({
+      name,
+      gender,
+      id: "P" + (i + 1),
+      role: "Personagem",
+      appearance: "Teste",
+      signature: "Teste",
+    })),
+  );
+  const batches = [];
+  const engine = createEngine("demo", async (url, { body }) => {
+    if (url.endsWith("/images/edits")) {
+      const slots = await Promise.all(
+        body
+          .getAll("image[]")
+          .map(async (blob) => new Uint8Array(await blob.arrayBuffer())[3]),
+      );
+      batches.push(slots);
+      for (let i = 1; i <= 4; i++)
+        assert.ok(
+          body
+            .get("prompt")
+            .includes("retrato aprovado exclusivamente de P" + i),
+        );
+      return Response.json({ data: [{ b64_json: ref(12).split(",")[1] }] });
+    }
+    return Response.json({
+      output: [
+        {
+          content: [
+            {
+              type: "output_text",
+              text: JSON.stringify({ issues: [], critical: false }),
+            },
+          ],
+        },
+      ],
+    });
+  });
+  for (const index of [-1, 0, 1]) {
+    const answer = await engine.illustration(
+      {
+        brief,
+        index,
+        plan: directed,
+        portraits: [8, 9, 10, 11].map(ref),
+        anchor: index >= 0 ? ref(12) : undefined,
+      },
+      () => {},
+      null,
+      true,
+    );
+    assert.equal(answer.critical, false);
+  }
+  const faces = Array.from({ length: 12 }, (_, i) => i);
+  assert.deepEqual(batches, [faces, [...faces, 12], [...faces, 12]]);
+});

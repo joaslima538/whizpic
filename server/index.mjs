@@ -130,7 +130,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
         await db.audit(account.user,'acesso negado');
         throw new PilotError('Seu perfil não tem acesso a esta área.',403);
       }
-      if(['/api/admin/queue','/api/admin/retention'].includes(path))return family.admin(req,res,account,path);
+      if(['/api/admin/queue','/api/admin/retention','/api/admin/preview-limit'].includes(path))return family.admin(req,res,account,path);
       if(req.method!=='GET'||path.startsWith('/api/admin/proofs/'))await db.audit(account.user,req.method+' '+path.split('/').slice(0,4).join('/'));
       if(account.role!=='admin'&&path==='/api/admin/dashboard')return json(res,200,{role:account.role,days:7,users:[],jobs:[],books:[],series:[],running,hourlyLimit});
     }
@@ -229,7 +229,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
 
   async function api(req,res,path){
     const guest=session(req,'guest');
-    const approval=/^\/api\/pilot\/jobs\/([a-f0-9-]{36})\/(pages|cover|portrait)$/.exec(path);
+    const approval=/^\/api\/pilot\/jobs\/([a-f0-9-]{36})\/(pages|cover|portrait|confirm)$/.exec(path);
     const match=/^\/api\/pilot\/jobs\/([a-f0-9-]{36})$/.exec(path);
     if(guest&&match&&!jobs.has(match[1])&&['GET','DELETE'].includes(req.method)){
       const owner=await family.owner(guest);
@@ -252,13 +252,13 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       if(!guest)throw new PilotError('Atualize a página para iniciar a criação.',401);
       const user=await family.owner(guest);
       if(!user)throw new PilotError('Sessão expirada.',401);
-      const body=await readBody(req,approval?512:6500000);
+      const body=await readBody(req,approval?512:12500000);
       if(approval)return json(res,202,await queue.advance(user,approval[1],approval[2],body));
       expire();
       const count=await db.query("SELECT owner FROM wp_private WHERE kind='book' AND due>0 LIMIT 32");
       if(starts.length>=hourlyLimit||count.length>=32||count.some(r=>r.owner===user))
         throw new PilotError('Aguarde o fim da criação em andamento ou a renovação da cota.',429);
-      if((await family.books(user)).length>=30)throw new PilotError('Sua estante está cheia. Remova uma prévia para continuar.',429);
+      if(!body?.id&&(await family.books(user)).length>=30)throw new PilotError('Sua estante está cheia. Remova uma prévia para continuar.',429);
       return json(res,202,await queue.submit(user,body));
     }
     if (match && ['GET','DELETE'].includes(req.method)) {

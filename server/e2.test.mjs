@@ -361,3 +361,139 @@ test("E2 • limita novas tentativas e não reenvia automaticamente uma chamada 
     unknown = true;
   }
 });
+
+test("E3 • rascunho autorizado, outro aparelho, quatro personagens, troca de foto e limite administrativo", async (t) => {
+  const moments = [];
+  const { client } = await pilot(t, {
+    engine: {
+      ...engine,
+      profile: async (p) => {
+        moments.push(p.name);
+        return { signature: p.name, appearance: "Teste" };
+      },
+      portrait: async (p) => p.photos[0],
+      plan: async () => ({
+        plan: {
+          title: "O mapa",
+          cover: {},
+          pages: Array.from({ length: 12 }, () => ({
+            body: "Lia, Theo, Clara e Davi.",
+            heading: "O mapa",
+          })),
+        },
+      }),
+      illustration: async ({ index, portraits, plan }) => {
+        assert.deepEqual(
+          portraits,
+          people.map((p) => p.photos[0]),
+        );
+        assert.deepEqual(plan.cover.characters, ["P1", "P2", "P3", "P4"]);
+        moments.push(index);
+        return { image, critical: false };
+      },
+    },
+  });
+  const people = ["Lia", "Theo", "Clara", "Davi"].map((name, i) => ({
+    name,
+    photos: [
+      "data:image/jpeg;base64," +
+        Buffer.from([255, 216, 255, i, 255, 217]).toString("base64"),
+    ],
+    gender: i % 2 ? "masculino" : "feminino",
+  }));
+  const form = {
+    ...input,
+    characters: people,
+    story: "custom",
+    idea: "",
+    guide: { step: 1, active: true, answers: ["Na praia", "", "", ""] },
+  };
+  const a = client(),
+    b = client(),
+    outsider = client(),
+    admin = client();
+  const draft = "/api/family/draft",
+    create = "/api/pilot/book";
+  await admin("/api/admin/session", { code: "local-only-admin" });
+  await admin("/api/admin/preview-limit", { limit: 0 }, "POST", 400);
+  await admin("/api/admin/preview-limit", { limit: 2 });
+  assert.equal((await admin("/api/admin/queue")).limit, 2);
+  for (const invalid of [
+    { consent: false },
+    { contact: { ...input.contact, phone: "mensagem11998765432" } },
+    { characters: [...people, people[0]] },
+    { characters: [...people.slice(0, 3), { name: "Davi", photos: [] }] },
+    { characters: [{ ...people[0], gender: "invalido" }] },
+  ])
+    await a(draft, { ...form, ...invalid }, "POST", 400);
+  const first = await a(draft, { ...form, characters: people.slice(0, 3) });
+  const saved = await a(draft, { ...form, ...first });
+  await a(draft, { ...form, ...first }, "POST", 409);
+  await outsider(draft, { ...form, ...saved }, "POST", 404);
+  assert.deepEqual(moments, []);
+  const { id } = saved;
+  const path = "/api/pilot/jobs/" + id;
+  const login = await a("/api/family/access", {});
+  await b("/api/family/login", login);
+  const read = async () =>
+    b((await b("/api/family/books/" + id + "/draft", {})).url);
+  const restored = await read();
+  assert.deepEqual(restored.guide, form.guide);
+  assert.deepEqual(restored.characters, people);
+  assert.equal(restored.state, "draft");
+  assert.equal(restored.contact.email, input.contact.email);
+  const start = {
+    ...form,
+    ...saved,
+    idea: "Uma aventura na praia com um mapa secreto.",
+  };
+  assert.equal((await b(create, start, "POST", 202)).id, id);
+  const stage = (state) =>
+    poll(
+      () => a(path),
+      (r) => r.state === state,
+    );
+  const portraits = await stage("portraits");
+  assert.equal(portraits.generation, 1);
+  const versions = portraits.portraits.map((p) => p.version);
+  await a(
+    path + "/confirm",
+    { person: 0, version: versions[0], approved: true },
+    "POST",
+    202,
+  );
+  const synced = await b(path);
+  assert.ok(synced.portraits[0].confirmedAt);
+  assert.equal(synced.portraits[1].confirmedAt, undefined);
+  await b(
+    path + "/confirm",
+    { person: 2, version: versions[1], approved: true },
+    "POST",
+    400,
+  );
+  await a(path + "/cover", { versions: versions.slice(0, 3) }, "POST", 400);
+  await a(path + "/cover", { versions }, "POST", 202);
+  const cover = await stage("cover");
+  assert.match(cover.result.title, /Lia, Theo, Clara e Davi/);
+  await a(path + "/pages", { approved: true, generation: 1 }, "POST", 202);
+  const complete = await stage("done");
+  assert.equal(complete.result.pages.length, 2);
+  assert.deepEqual(moments, ["Lia", "Theo", "Clara", "Davi", -1, 0, 1]);
+  assert.equal((await a("/api/family/books")).books.length, 1);
+  people[0].photos = [image];
+  await b(create, { ...start, revision: complete.revision }, "POST", 202);
+  const retry = await stage("portraits");
+  assert.equal(retry.generation, 2);
+  assert.equal(retry.result, undefined);
+  await a(path + "?generation=1", null, "GET", 409);
+  await a(path + "/cover", { versions }, "POST", 400);
+  await a(
+    path + "/portrait",
+    { person: 1, version: retry.portraits[1].version },
+    "POST",
+    429,
+  );
+  await b(create, { ...start, revision: retry.revision }, "POST", 429);
+  await b(draft, { ...start, revision: retry.revision }, "POST", 409);
+  assert.equal((await a("/api/family/books")).books.length, 1);
+});

@@ -6,6 +6,7 @@ export async function describeCast(brief, engine, update) {
       ...traits,
       id: "P" + (i + 1),
       name: person.name,
+      ...(person.gender ? { gender: person.gender } : {}),
       role: i ? "Companheiro de aventura" : "Protagonista",
     });
   }

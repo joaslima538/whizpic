@@ -80,14 +80,14 @@ function shelfPlan(id, person, age) {
   };
 }
 
-export async function prepareBook(input, catalog) {
+export async function prepareBook(input, catalog, draft = false) {
   const { story, characters, age, consent, idea } = input || {};
   if (!Number.isInteger(age) || age < 2 || age > 10)
     throw new PilotError("Escolha a idade de leitura.");
   if (
     !Array.isArray(characters) ||
     characters.length < 1 ||
-    characters.length > (story === "custom" ? 2 : 1)
+    characters.length > (story === "custom" ? 4 : 1)
   )
     throw new PilotError("Confira as personagens do livro.");
   const custom = story === "custom";
@@ -98,9 +98,33 @@ export async function prepareBook(input, catalog) {
     throw new PilotError("Escolha uma história disponível.");
   if (
     custom &&
-    (typeof idea !== "string" || idea.trim().length < 10 || idea.length > 1200)
+    (typeof idea !== "string" ||
+      (!draft && idea.trim().length < 10) ||
+      idea.length > 1200)
   )
     throw new PilotError("Conte sua ideia em 10 a 1.200 caracteres.");
+  if (
+    characters.some(
+      (p) =>
+        p?.gender !== undefined &&
+        !["feminino", "masculino", "não informado"].includes(p.gender),
+    )
+  )
+    throw new PilotError("Confira o gênero de cada personagem.");
+  let guide;
+  if (custom && input.guide) {
+    const { answers, step, active } = input.guide;
+    if (
+      !Array.isArray(answers) ||
+      answers.length !== 4 ||
+      answers.some((a) => typeof a !== "string" || a.length > 250) ||
+      !Number.isInteger(step) ||
+      step < 0 ||
+      step > 3
+    )
+      throw new PilotError("Confira as respostas da conversa.");
+    guide = { answers, step, active: active === true };
+  }
   const brief = {
     consent,
     style: "realista",
@@ -112,6 +136,7 @@ export async function prepareBook(input, catalog) {
     characters: characters.map((person) => ({
       name: typeof person?.name === "string" ? person.name.trim() : "",
       photos: person?.photos,
+      ...(person?.gender ? { gender: person.gender } : {}),
     })),
     premise: custom
       ? "Escreva uma aventura original seguindo a ideia da família. " +
@@ -135,10 +160,10 @@ export async function prepareBook(input, catalog) {
   let source;
   if (fromPDF) {
     const item = await catalog.get(story.slice(8));
-    source = { title: item.title, pdf: await catalog.pdf(item) };
+    if (!draft) source = { title: item.title, pdf: await catalog.pdf(item) };
     brief.premise += " Preserve a história do livro " + item.title + ".";
   }
-  return { brief, story, source };
+  return { brief, story, source, guide };
 }
 
 export async function makePortraits(
@@ -196,6 +221,10 @@ export async function makeCover(
     book.plan = directProof(plan, cast);
     if (cast.length === 1 && !containsName(book.plan.title, cast[0].name))
       book.plan.title = cast[0].name + " • " + book.plan.title;
+    if (cast.length > 1 && book.plan.title.length > 140)
+      book.plan.title = new Intl.ListFormat("pt-BR").format(
+        cast.map((p) => p.name),
+      );
     if (book.plan.title.length > 140) {
       delete book.plan;
       throw new PilotError("O título ficou longo demais. Tente novamente.");

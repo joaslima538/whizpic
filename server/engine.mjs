@@ -85,15 +85,16 @@ export function validateBrief(input,proof=false) {
   if (age !== null && (!Number.isInteger(age) || age < 2 || age > 10 || (age <= 5 ? '2–5' : '6–10') !== audience)) {
     throw new PilotError('Confira a idade de leitura.');
   }
-  if (!Array.isArray(characters) || ![1,2].includes(characters.length)) throw new PilotError('Adicione uma ou duas personagens.');
+  if (!Array.isArray(characters) || !(proof?[1,2,3,4]:[1,2]).includes(characters.length)) throw new PilotError('Confira a quantidade de personagens.');
   const cast = characters.map((person,index) => ({
     id:`P${index+1}`, name:clean(person?.name,45,'nome da personagem',1),
+    ...(person?.gender ? {gender:person.gender} : {}),
     description:clean(person?.description || '',320,'descrição'),
     wardrobe:clean(person?.wardrobe || '',200,'preferência de figurino'),
     trait:clean(person?.trait || '',130,'gosto ou habilidade')
   }));
   if (new Set(cast.map(p => p.name.normalize().toLocaleLowerCase('pt-BR'))).size !== cast.length) {
-    throw new PilotError('Use nomes diferentes para as duas personagens.');
+    throw new PilotError('Use nomes diferentes para as personagens.');
   }
   const references = characters.map(person => {
     if (!Array.isArray(person.photos) || person.photos.length > 2) throw new PilotError('Use até duas fotos por personagem.');
@@ -381,7 +382,7 @@ A primeira imagem é a referência principal. Use a outra, se presente, apenas p
       const schema=bookSchema(brief);
       const limits=`Entregue exatamente ${brief.count} páginas no array pages; a capa é um objeto separado e nunca conta como página. O array cast tem exatamente ${brief.cast.length} entradas com IDs ${brief.cast.map(person=>person.id).join(', ')} sem repetição. Personagens secundárias podem aparecer no texto sem entrar no elenco de protagonistas.`;
       const instructions=`${narrativeDirection}
-${proof?'Para esta prova, todas as personagens do briefing estão presentes e são citadas pelo nome exato em cada página. Não escreva os nomes no título, que receberá os nomes na diagramação. Prepare uma mudança clara de figurino na página 7 motivada pela ação. Planeje cenas que permitam ver cada rosto de frente, de perfil e de corpo inteiro.':''}
+${proof?'Use o gênero informado para a concordância do texto. Quando não informado, prefira o nome sem marcar o gênero. Para esta prova, todas as personagens do briefing estão presentes e são citadas pelo nome exato em cada página. Não escreva os nomes no título, que receberá os nomes na diagramação. Prepare uma mudança clara de figurino na página 7 motivada pela ação. Planeje cenas que permitam ver cada rosto de frente, de perfil e de corpo inteiro.':''}
 ${limits}`;
       update('Escrevendo o roteiro e dirigindo as cenas');
       let plan;

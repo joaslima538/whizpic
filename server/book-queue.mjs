@@ -30,7 +30,8 @@ function contact(input) {
       /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) &&
       typeof phone === "string" &&
       phone.length <= 30 &&
-      /^\d{10,15}$/.test(phone.replace(/\D/g, "")),
+      /^[+() .0-9-]+$/.test(phone) &&
+      /^(?:55)?[1-9]\d{9,10}$/.test(phone.replace(/\D/g, "")),
     "Confira o nome, e-mail e WhatsApp do responsável.",
   );
   return {
@@ -56,24 +57,63 @@ export function createQueue({
     if (!row || (row.expires && row.expires <= Date.now())) throw unavailable();
     return row;
   }
-  async function submit(owner, input) {
+  const limit = async () => (await db.get("preview-limit"))?.body.limit ?? 3;
+  const used = (j) => j.generations ?? 1 + j.retried.length;
+  async function charge(j) {
+    requireValue(
+      used(j) < (await limit()),
+      "Você atingiu o limite de gerações desta prévia.",
+      429,
+    );
+    j.generations = used(j) + 1;
+  }
+  async function submit(owner, input, draft = false) {
+    requireValue(
+      input && typeof input === "object",
+      "Confira os dados da prévia.",
+    );
+    const existing = input.id ? await find(input.id, owner) : null;
+    const previous = existing?.body;
+    if (existing) {
+      requireValue(
+        existing.rev === input.revision &&
+          !previous.delivered &&
+          previous.state !== "running",
+        "Este livro mudou. Reabra em Meus livros.",
+        409,
+      );
+      if (draft)
+        requireValue(
+          previous.state === "draft",
+          "Esta prévia já foi iniciada.",
+          409,
+        );
+      if (previous.state !== "draft")
+        requireValue(
+          previous.book.story === input.story,
+          "Inicie outra criação para mudar de história.",
+          409,
+        );
+    }
     const who = contact(input.contact);
     requireValue(
       input.legal === legalVersion,
       "Atualize a página para conferir o aviso de privacidade.",
     );
-    const book = await prepareBook(input, catalog);
+    const book = await prepareBook(input, catalog, draft);
     if (book.source) book.source.pdf = book.source.pdf.toString("base64");
-    const created = Date.now();
-    const id = randomUUID();
+    const created = previous?.created ?? Date.now();
+    const id = previous?.id ?? randomUUID();
     const receipt = {
       ...who,
-      at: created,
+      at: Date.now(),
       version: legalVersion,
       purpose: "Criar e guardar o livro e a prévia com as fotos autorizadas",
       granted: input.consent === true,
     };
+    if (previous && previous.state !== "draft") await charge(previous);
     const row = {
+      rev: existing?.rev,
       id: bookId(id),
       kind: "book",
       owner,
@@ -83,16 +123,26 @@ export function createQueue({
         created,
         book,
         receipt,
+        // Scope the contact to the private library. An unverified address
+        // alone never grants read access or joins two families.
+        account: db.derive(JSON.stringify(["email", owner, who.email])),
         guide: guideVersion,
-        usage: [],
-        history: [],
+        state: "draft",
+        generations: draft
+          ? 0
+          : previous?.state === "draft"
+            ? 1
+            : (previous?.generations ?? 1),
+        usage: previous?.usage ?? [],
+        history: previous?.history ?? [],
         retried: [],
         attempts: 0,
         coverAttempts: 0,
       },
     };
-    await enqueue(row, "portraits");
-    return { id };
+    if (draft) await db.put(row);
+    else await enqueue(row, "portraits");
+    return { id, revision: row.rev };
   }
   async function enqueue(row, mode, retry) {
     const j = row.body;
@@ -115,6 +165,11 @@ export function createQueue({
       b = j.book;
     if (step === "pages") {
       requireValue(
+        input?.generation === undefined || input.generation === used(j),
+        "Confira a versão atual da capa.",
+        409,
+      );
+      requireValue(
         input?.approved === true,
         "Confira a capa antes de continuar.",
       );
@@ -132,6 +187,20 @@ export function createQueue({
         "Os retratos ainda não estão disponíveis.",
         409,
       );
+      if (step === "confirm") {
+        const { person, version, approved } = input || {};
+        requireValue(
+          Number.isInteger(person) &&
+            b.portraits[person]?.version === version &&
+            typeof version === "string" &&
+            typeof approved === "boolean",
+          "Confira o retrato atual.",
+        );
+        if (approved) b.portraits[person].confirmedAt = Date.now();
+        else delete b.portraits[person].confirmedAt;
+        await db.put(row);
+        return { id, revision: row.rev };
+      }
       if (step === "portrait") {
         const i = input?.person;
         requireValue(
@@ -145,6 +214,7 @@ export function createQueue({
           "Troque a foto para tentar outra vez.",
           429,
         );
+        await charge(j);
         delete b.approvedAt;
         j.retried.push(i);
         await enqueue(row, "portraits", i);
@@ -159,13 +229,20 @@ export function createQueue({
           input?.versions,
           b.brief.characters.length,
         );
+        for (const p of b.portraits) p.confirmedAt ??= b.approvedAt;
         await enqueue(row, "cover");
       }
     }
     return { id };
   }
   async function status(owner, id, seen) {
-    const { body: j } = await find(id, owner);
+    const { body: j, rev } = await find(id, owner);
+    if (seen.has("generation"))
+      requireValue(
+        Number(seen.get("generation")) === used(j),
+        "A prévia mudou em outro aparelho. Reabra em Meus livros.",
+        409,
+      );
     const result = j.result && {
       title: j.result.title,
       cover: seen.has("cover") ? undefined : j.result.cover,
@@ -182,6 +259,10 @@ export function createQueue({
         : undefined;
     return {
       state: j.state,
+      revision: rev,
+      generation: used(j),
+      limit: await limit(),
+      delivered: !!j.delivered,
       stage: active.get(j.id)?.stage || j.stage,
       error: j.error,
       result,
@@ -360,5 +441,5 @@ export function createQueue({
     clearInterval(timer);
     for (const id of active.keys()) cancel(id);
   }
-  return { find, submit, advance, status, stop, wake, cancel };
+  return { limit, find, submit, advance, status, stop, wake, cancel };
 }

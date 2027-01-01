@@ -168,7 +168,7 @@ export function createFamily({
         staff
           ? {
               ...info,
-              account: row.owner.slice(0, 12),
+              account: (j.account || row.owner).slice(0, 12),
               calls: j.usage.length,
               cents: j.cents,
               duration: j.history.reduce((a, h) => a + (h.elapsedMs || 0), 0),
@@ -179,6 +179,7 @@ export function createFamily({
               name: j.book?.brief.characters[0].name,
               title: j.result?.title || "Minha aventura",
               story: j.book?.story,
+              hasCover: Boolean(j.result?.cover),
               consent: j.receipt.at,
               version: j.receipt.version,
             },
@@ -199,6 +200,7 @@ export function createFamily({
         database: db.mode,
         persistentData,
         days: await expiry(),
+        limit: await queue.limit(),
         books: await books(null, true),
         events: events.map((r) => db.decode(r).body),
         backup: backup?.status,
@@ -206,6 +208,22 @@ export function createFamily({
     }
     requireValue(req.method === "POST", "Método inválido.", 405);
     const input = await readBody(req, 2048);
+    if (path === "/api/admin/preview-limit") {
+      requireValue(role === "admin", "Acesso restrito.", 403);
+      const limit = input?.limit;
+      requireValue(
+        Number.isInteger(limit) && limit >= 1 && limit <= 10,
+        "Informe de 1 a 10 gerações.",
+      );
+      const setting = (await db.get("preview-limit")) || {
+        id: "preview-limit",
+        kind: "setting",
+      };
+      setting.body = { limit };
+      await db.put(setting);
+      await db.audit(user, "limite por prévia", String(limit));
+      return json(res, 200, { limit });
+    }
     if (path === "/api/admin/retention") {
       requireValue(role === "admin", "Acesso restrito.", 403);
       const days = input?.days;
@@ -268,6 +286,7 @@ export function createFamily({
           version: j.receipt.version,
           purpose: j.receipt.purpose,
         },
+        confirmedAt: j.book?.portraits?.map((p) => p.confirmedAt),
         approvedAt: j.book?.approvedAt,
         coverApprovedAt: j.coverApprovedAt,
       });
@@ -280,6 +299,21 @@ export function createFamily({
     const guest = session(req, "guest");
     const user = await owner(guest);
     const send = (v) => json(res, 200, v);
+    if (path === "/api/family/draft" && req.method === "POST") {
+      const input = await readBody(req, 12500000);
+      const account = guest
+        ? user
+        : await owner(startSession(req, res, "guest"));
+      requireValue(account, "Sessão expirada.", 401);
+      if (!input?.id) {
+        const entries = await db.query(
+          "SELECT id FROM wp_private WHERE kind='book' AND owner=$1 LIMIT 30",
+          [account],
+        );
+        requireValue(entries.length < 30, "Sua estante está cheia.", 429);
+      }
+      return send(await queue.submit(account, input, true));
+    }
     if (path === "/api/family/books" && req.method === "GET") {
       return send({
         books: user ? await books(user) : [],
@@ -368,7 +402,7 @@ export function createFamily({
     if (!match) throw unavailable();
     const [, id, asset] = match;
     if (req.method === "DELETE" && !asset) return send(await erase(id, user));
-    const { body: j } = await queue.find(id, user);
+    const { body: j, rev } = await queue.find(id, user);
     const signature = (until) =>
       db.derive(JSON.stringify(["link", guest, user, id, asset, until]));
     if (req.method === "POST" && asset) {
@@ -400,7 +434,13 @@ export function createFamily({
           b?.story === "custom"
             ? b.brief.premise.split("família. ").slice(1).join("família. ")
             : "",
-        resume: id,
+        guide: b?.guide,
+        id,
+        revision: rev,
+        generation: j.generations ?? 1 + j.retried.length,
+        limit: await queue.limit(),
+        resume: ["draft", "failed"].includes(j.state) ? undefined : id,
+        state: j.state,
         contact: j.receipt,
       });
     }

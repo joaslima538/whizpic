@@ -125,6 +125,8 @@ export async function adminView(site,key,escape,mount,leave) {
       <p data-feedback role="status"></p></section>
       <div class="admin-upload-stack"><form class="admin-card" data-upload><h2>Importar PDF</h2>
       <label>Título<input name="title" maxlength="90" placeholder="Usar o nome do arquivo"></label>
+      <label>Sinopse para as famílias<textarea name="intro" maxlength="260" required></textarea></label>
+      <label>Capa da história<input name="cover" type="file" accept="image/jpeg,image/png,image/webp" required></label>
       <label>Arquivo PDF ${filePicker('name="file" accept="application/pdf,.pdf" required',{title:'Escolher ou arrastar PDF',hint:'Até 5 MB'})}</label>
       <label class="admin-check"><input name="active" type="checkbox" checked> Publicar na coleção</label>
       <button class="btn">Importar livro</button><p data-feedback role="status"></p></form>
@@ -223,7 +225,7 @@ export async function adminView(site,key,escape,mount,leave) {
     button.disabled=true;
     feedback.textContent='Importando…';
     try {
-      await saveCollection(fields.get('title').trim()||file.name.replace(/\.pdf$/i,'').slice(0,90),file,fields.has('active'));
+      await saveCollection(fields.get('title').trim()||file.name.replace(/\.pdf$/i,'').slice(0,90),file,fields.has('active'),fields.get('intro'),fields.get('cover'));
       form.reset();
       form.querySelector('[data-file-name]').textContent='';
       await refresh({afterMutation:true});

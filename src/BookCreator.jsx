@@ -13,27 +13,46 @@ import {
 } from "lucide-react";
 import { platformAPI } from "../assets/piloto/studio";
 import { composeCover } from "../assets/piloto/cover";
-import { books } from "./books";
+import { books, sampleBook, personalize } from "./books";
 import { preparePhoto, CropPhoto } from "./PhotoPreview";
 import "./creator.css";
+import { WhizGuide, emptyGuide } from "./WhizGuide";
+import useDraft from "./useDraft";
 
 const shelf = [
   {
     key: "shelf-8",
     title: "O Dragão das Nuvens",
+    story: sampleBook.story,
+    intro:
+      "Um pequeno dragão e uma estrela perdida precisam encontrar o caminho de volta para o céu.",
     cover: "/art/hero-realista.webp",
   },
-  { key: "concha", title: "A Concha das Estrelas", cover: "/cast/0-3-0.webp" },
+  {
+    key: "concha",
+    title: "A Concha das Estrelas",
+    intro:
+      "Uma concha com soluço está apagando as estrelas. Quem conseguirá ajudá-la?",
+    cover: "/cast/0-3-0.webp",
+  },
   ...books.map((b) => ({ ...b, key: "shelf-" + b.id })),
 ];
-const person = () => ({ name: "", photo: "", angle: "", file: null });
+const person = () => ({
+  name: "",
+  gender: "não informado",
+  photo: "",
+  angle: "",
+  file: null,
+});
 const discard = (id) =>
   id &&
   platformAPI("pilot/jobs/" + id, { method: "DELETE", keepalive: true }).catch(
     () => {},
   );
 
-function Character({ value, update, initial, second = false, children }) {
+function Character({ value, update, initial, index = 0, children }) {
+  const second = index > 0;
+  const suffix = index > 1 ? " " + (index + 1) : "";
   const [crop, cropping] = useState(false),
     [error, fail] = useState("");
   const token = useRef(0);
@@ -59,7 +78,7 @@ function Character({ value, update, initial, second = false, children }) {
     <div className="makerPerson">
       <div className="makerPair">
         <label>
-          {second ? "Nome do acompanhante" : "Nome da criança"}
+          {second ? "Nome do acompanhante" + suffix : "Nome da criança"}
           <input
             required
             maxLength={28}
@@ -70,6 +89,17 @@ function Character({ value, update, initial, second = false, children }) {
         </label>
         {children}
       </div>
+      <label>
+        Gênero {second ? "do acompanhante" + suffix : "da criança"}
+        <select
+          value={value.gender}
+          onChange={(e) => update({ gender: e.target.value })}
+        >
+          <option value="não informado">Prefiro não informar</option>
+          <option value="feminino">Feminino</option>
+          <option value="masculino">Masculino</option>
+        </select>
+      </label>
       {crop ? (
         <div className="makerCrop">
           <CropPhoto
@@ -86,7 +116,9 @@ function Character({ value, update, initial, second = false, children }) {
           {value.photo ? (
             <img
               src={value.photo}
-              alt={second ? "Foto do acompanhante" : "Foto selecionada"}
+              alt={
+                second ? "Foto do acompanhante" + suffix : "Foto selecionada"
+              }
             />
           ) : (
             <Camera size={28} />
@@ -97,7 +129,9 @@ function Character({ value, update, initial, second = false, children }) {
               <input
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                aria-label={second ? "Foto do acompanhante" : "Foto da criança"}
+                aria-label={
+                  second ? "Foto do acompanhante" + suffix : "Foto da criança"
+                }
                 onChange={(e) => {
                   choose(e.target.files[0]);
                   e.target.value = "";
@@ -135,7 +169,7 @@ function Character({ value, update, initial, second = false, children }) {
                 accept="image/jpeg,image/png,image/webp"
                 aria-label={
                   second
-                    ? "Outro ângulo do acompanhante"
+                    ? "Outro ângulo do acompanhante" + suffix
                     : "Outro ângulo da criança"
                 }
                 onChange={async (e) => {
@@ -182,6 +216,7 @@ export default function BookCreator({
     initial.characters?.map((p) => ({
       ...person(),
       name: p.name,
+      gender: p.gender || "não informado",
       photo: p.photos[0],
       angle: p.photos[1] || "",
     })) || [];
@@ -194,7 +229,13 @@ export default function BookCreator({
       file: initial.file || null,
       ...restored[0],
     }),
-    [other, add] = useState(restored[1] || null);
+    [others, add] = useState(restored.slice(1));
+  const [guide, setGuide] = useState(initial.guide || emptyGuide);
+  const [balance, setBalance] = useState({
+    generation: initial.generation || 0,
+    limit: initial.limit || 3,
+  });
+  const [replacing, replace] = useState(initial.state === "failed");
   const [age, ageTo] = useState(initial.age || 6),
     [consent, allow] = useState(false);
   const [book, show] = useState(initial.saved || null),
@@ -203,7 +244,29 @@ export default function BookCreator({
     [error, fail] = useState("");
   const [portraits, setPortraits] = useState(null);
   const [approved, approve] = useState([]);
-  const cast = story === "custom" && other ? [child, other] : [child];
+  const confirmations = useRef(Promise.resolve());
+  function confirmFace(person, version, checked) {
+    const id = job.current;
+    approve((old) =>
+      checked ? [...old, version] : old.filter((v) => v !== version),
+    );
+    confirmations.current = confirmations.current.then(async () => {
+      if (job.current !== id) return;
+      try {
+        const data = await platformAPI("pilot/jobs/" + id + "/confirm", {
+          method: "POST",
+          body: JSON.stringify({ person, version, approved: checked }),
+        });
+        if (job.current === id) draft.ref.current = data;
+      } catch {
+        if (job.current === id)
+          fail(
+            "A confirmação não foi salva. Confira o retrato ao retomar em outro aparelho.",
+          );
+      }
+    });
+  }
+  const cast = story === "custom" ? [child, ...others] : [child];
   const [compare, toggle] = useState(false);
   const [offline, reconnect] = useState(false);
   const panel = useRef(),
@@ -217,6 +280,42 @@ export default function BookCreator({
   const selected = options.find((b) => b.key === story);
   const complete = book?.pages.length === 2;
   const scene = book?.pages[page - 1];
+  const ready =
+    consent &&
+    cast.every((p) => p.name.trim() && p.photo && !p.loading) &&
+    contact.guardian.trim().length > 1 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email) &&
+    /^(?:55)?[1-9]\d{9,10}$/.test(contact.phone.replace(/\D/g, ""));
+  const payload = {
+    story,
+    idea: custom ? idea : undefined,
+    guide: custom ? guide : undefined,
+    characters: cast.map((p) => ({
+      name: p.name.trim(),
+      gender: p.gender,
+      photos: [p.photo, p.angle].filter(Boolean),
+    })),
+    contact: {
+      guardian: contact.guardian,
+      phone: contact.phone,
+      email: contact.email,
+    },
+    consent,
+    age: Number(age),
+    legal: "piloto-2",
+  };
+  const remaining = Math.max(0, balance.limit - balance.generation);
+  const draft = useDraft(
+    initial,
+    payload,
+    ready &&
+      !replacing &&
+      !job.current &&
+      !status &&
+      !portraits &&
+      !book &&
+      !offline,
+  );
   function scroll() {
     panel.current?.scrollIntoView({ block: "start", behavior: "instant" });
   }
@@ -231,7 +330,7 @@ export default function BookCreator({
       run("resume");
     }
     const deleted = ({ detail }) => {
-      if (detail === job.current) close();
+      if (detail === job.current || detail === draft.ref.current.id) close();
     };
     window.addEventListener("whizpic:deleted", deleted);
     return () => {
@@ -239,7 +338,12 @@ export default function BookCreator({
       stop();
     };
   }, []);
-  function reset() {
+  function reset(same = false) {
+    replace(same);
+    if (!same) {
+      draft.ref.current = {};
+      setBalance({ generation: 0, limit: balance.limit });
+    }
     if (pending && job.current) discard(job.current);
     stop();
     show(null);
@@ -277,30 +381,19 @@ export default function BookCreator({
     scroll();
     try {
       if (mode === "start") {
+        const saved = await draft.beforeSubmit();
+        if (signal.aborted) return;
         await platformAPI("pilot/status", { signal });
-        const characters = cast.map((p) => ({
-          name: p.name.trim(),
-          photos: [p.photo, p.angle].filter(Boolean),
-        }));
-        const { id } = await post("pilot/book", {
-          story,
-          idea: custom ? idea : undefined,
-          characters,
-          contact: {
-            guardian: contact.guardian,
-            email: contact.email,
-            phone: contact.phone,
-          },
-          legal: "piloto-2",
-          age: Number(age),
-          consent,
-        });
+        const { id } = await post("pilot/book", { ...payload, ...saved });
+        draft.ref.current = { id };
         if (signal.aborted) {
           // A closed tab must not cancel an accepted generation.
           return;
         }
         job.current = id;
       }
+      await confirmations.current;
+      if (signal.aborted) return;
       if (mode === "retry")
         await post("pilot/jobs/" + job.current + "/portrait", {
           person,
@@ -311,10 +404,18 @@ export default function BookCreator({
           versions: portraits.map((p) => p.version),
         });
       if (mode === "pages")
-        await post("pilot/jobs/" + job.current + "/pages", { approved: true });
+        await post("pilot/jobs/" + job.current + "/pages", {
+          approved: true,
+          generation: balance.generation,
+        });
       let failures = 0;
       while (!signal.aborted) {
-        const query = result ? "?cover=1&pages=" + result.pages.length : "";
+        const query = result
+          ? "?cover=1&pages=" +
+            result.pages.length +
+            "&generation=" +
+            result.generation
+          : "";
         let response;
         try {
           response = await platformAPI("pilot/jobs/" + job.current + query, {
@@ -327,10 +428,18 @@ export default function BookCreator({
           continue;
         }
         if (signal.aborted) return;
+        draft.ref.current = { id: job.current, revision: response.revision };
+        setBalance({
+          generation: response.generation,
+          limit: response.limit,
+          delivered: response.delivered,
+        });
         if (response.portraits) {
           setPortraits(response.portraits);
-          approve((old) =>
-            old.filter((v) => response.portraits.some((p) => p.version === v)),
+          approve(
+            response.portraits
+              .filter((p) => p.confirmedAt)
+              .map((p) => p.version),
           );
         }
         if (response.result?.cover) {
@@ -342,6 +451,7 @@ export default function BookCreator({
             age: Number(age),
             title,
             cover: art,
+            generation: response.generation,
             pages: [],
             style: "Realismo",
           };
@@ -357,7 +467,9 @@ export default function BookCreator({
           turn(result.pages.length);
           toggle(false);
         }
-        if (response.state === "failed" || response.state === "done") {
+        if (response.state === "failed") {
+          replace(true);
+          allow(false);
           job.current = null;
         }
         if (response.error) {
@@ -469,17 +581,21 @@ export default function BookCreator({
               </div>
             ) : (
               <>
-                <div className="makerExample">
-                  <img
-                    src={selected?.cover || "/art/hero-realista.webp"}
-                    alt=""
-                  />
-                  <b>
-                    {child.name.trim() || "Seu nome"}
-                    <small>{selected?.title || "Uma aventura original"}</small>
-                  </b>
+                <div className="makerPoster">
+                  <div className="makerExample">
+                    <img
+                      src={selected?.cover || "/art/hero-realista.webp"}
+                      alt=""
+                    />
+                    <b>
+                      {child.name.trim() || "Seu nome"}
+                      <small>
+                        {selected?.title || "Uma aventura original"}
+                      </small>
+                    </b>
+                  </div>
+                  <span>Exemplo de capa</span>
                 </div>
-                <span>Exemplo de capa</span>
               </>
             )}
             {book && (
@@ -516,16 +632,12 @@ export default function BookCreator({
                         type="checkbox"
                         checked={approved.includes(version)}
                         onChange={(e) =>
-                          approve(
-                            e.target.checked
-                              ? [...approved, version]
-                              : approved.filter((v) => v !== version),
-                          )
+                          confirmFace(i, version, e.target.checked)
                         }
                       />
                       <span>Reconheço {cast[i].name} e aprovo o retrato</span>
                     </label>
-                    {!retried && (
+                    {!retried && remaining > 0 && (
                       <button className="text" onClick={() => run("retry", i)}>
                         <RefreshCw size={14} /> Refazer retrato de{" "}
                         {cast[i].name}
@@ -548,7 +660,11 @@ export default function BookCreator({
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  run("start");
+                  if (
+                    ready &&
+                    (!custom || (!guide.active && idea.trim().length >= 10))
+                  )
+                    run("start");
                 }}
               >
                 <div className="makerModes">
@@ -559,6 +675,7 @@ export default function BookCreator({
                     <button
                       type="button"
                       key={id}
+                      disabled={replacing}
                       aria-pressed={custom === (id === "custom")}
                       onClick={() => {
                         if (custom !== (id === "custom")) change(id);
@@ -567,6 +684,22 @@ export default function BookCreator({
                       {name}
                     </button>
                   ))}
+                </div>
+                <div className="makerPromise">
+                  <strong>
+                    {custom
+                      ? "Uma história só de vocês"
+                      : "Uma história pronta para estrelar"}
+                  </strong>
+                  <p>
+                    {custom
+                      ? "Conte uma ideia e inclua até quatro pessoas, cada uma com sua foto. A versão completa prevê texto editável e uma nova geração do livro."
+                      : "Escolha um conto com texto definido e personalize o protagonista. A versão completa prevê correções pontuais nas ilustrações."}
+                  </p>
+                  <small>
+                    Grátis agora · Capa e duas páginas em Realismo. Compra e
+                    entrega em simulação.
+                  </small>
                 </div>
                 {!custom && (
                   <div className="makerMobileCover">
@@ -581,24 +714,18 @@ export default function BookCreator({
                   </div>
                 )}
                 {custom ? (
-                  <label>
-                    Qual aventura vocês imaginaram?
-                    <textarea
-                      required
-                      minLength={10}
-                      maxLength={1200}
-                      value={idea}
-                      onChange={(e) => {
-                        allow(false);
-                        describe(e.target.value);
-                      }}
-                      placeholder="Ex. Sofia e o irmão descobrem um mapa escondido na casa da avó…"
-                    />
-                  </label>
+                  <WhizGuide
+                    guide={guide}
+                    name={child.name}
+                    set={setGuide}
+                    idea={idea}
+                    write={describe}
+                  />
                 ) : (
                   <label>
                     Escolha a história
                     <select
+                      disabled={replacing}
                       value={story}
                       onChange={(e) => change(e.target.value)}
                     >
@@ -608,7 +735,34 @@ export default function BookCreator({
                         </option>
                       ))}
                     </select>
+                    <small>{selected?.intro}</small>
                   </label>
+                )}
+                {!custom && selected?.story && (
+                  <details className="readFirst" key={story}>
+                    <summary>
+                      <BookOpen size={17} /> Ler a história completa
+                    </summary>
+                    {selected.story.map((text, i) => (
+                      <p key={i}>
+                        {personalize(text, {
+                          name:
+                            child.name.trim() || selected.hero?.name || "Lia",
+                          age,
+                        })}
+                      </p>
+                    ))}
+                  </details>
+                )}
+                {!custom && selected?.pdf && (
+                  <a
+                    className="text"
+                    href={selected.pdf}
+                    target="_blank"
+                    rel="noopener"
+                  >
+                    Ler o original em PDF
+                  </a>
                 )}
                 <Character
                   initial={initial.file}
@@ -632,25 +786,49 @@ export default function BookCreator({
                     </select>
                   </label>
                 </Character>
-                {custom && other && (
-                  <Character
-                    second
-                    value={other}
-                    update={(p) => update(add, p)}
-                  />
-                )}
-                {custom && (
+                {custom &&
+                  others.map((item, i) => (
+                    <section className="extraCast" key={item.key || i}>
+                      <div className="whizLine">
+                        <strong>Personagem {i + 2} · Realismo</strong>
+                        <button
+                          type="button"
+                          className="text"
+                          onClick={() => {
+                            add((old) => old.filter((_, k) => k !== i));
+                            allow(false);
+                          }}
+                        >
+                          Remover
+                        </button>
+                      </div>
+                      <Character
+                        index={i + 1}
+                        value={item}
+                        update={(patch) => {
+                          allow(false);
+                          add((old) =>
+                            old.map((p, k) =>
+                              k === i ? { ...p, ...patch } : p,
+                            ),
+                          );
+                        }}
+                      />
+                    </section>
+                  ))}
+                {custom && others.length < 3 && (
                   <button
                     type="button"
                     className="text"
                     onClick={() => {
-                      add(other ? null : person());
+                      add((old) => [
+                        ...old,
+                        { ...person(), key: crypto.randomUUID() },
+                      ]);
                       allow(false);
                     }}
                   >
-                    {other
-                      ? "Remover acompanhante"
-                      : "+ Incluir outro personagem"}
+                    + Incluir outro personagem ({cast.length}/4)
                   </button>
                 )}
                 <fieldset className="makerContact">
@@ -679,9 +857,10 @@ export default function BookCreator({
                     </label>
                   ))}
                   <small>
-                    Ao criar, sua prévia fica em Meus livros por até 30 dias.
-                    Guarde sua chave privada para acessar em outro aparelho. No
-                    piloto os dados podem ser apagados em uma republicação.
+                    Ao autorizar com fotos e contato completos, o rascunho é
+                    salvo automaticamente em Meus livros por até 30 dias. Guarde
+                    sua chave privada para acessar em outro aparelho. No piloto
+                    os dados podem ser apagados em uma republicação.
                   </small>
                 </fieldset>
                 <label className="permission">
@@ -711,18 +890,38 @@ export default function BookCreator({
                     Privacidade
                   </a>
                 </div>
+                {consent && !ready && (
+                  <small role="status">
+                    Confira o nome e a foto de cada pessoa, seu e-mail e o
+                    WhatsApp com DDD.
+                  </small>
+                )}
+                {draft.message && (
+                  <div role="status" className="draftNotice">
+                    {draft.message}
+                  </div>
+                )}
+                {draft.message === "Rascunho salvo em Meus livros" && (
+                  <button type="button" className="text" onClick={library}>
+                    Abrir minha estante
+                  </button>
+                )}
+                {replacing && (
+                  <small>
+                    A nova geração substituirá a prévia anterior em Meus livros
+                    e pedirá uma nova aprovação dos rostos.
+                  </small>
+                )}
                 <button
                   className="primary"
                   disabled={
-                    cast.some((p) => p.loading) ||
-                    !consent ||
-                    !child.photo ||
-                    !child.name.trim() ||
-                    (custom && other && (!other.photo || !other.name.trim()))
+                    !ready ||
+                    (custom && (guide.active || idea.trim().length < 10)) ||
+                    (replacing && !remaining)
                   }
                 >
                   <Sparkles size={19} />
-                  Criar personagem
+                  {replacing ? "Gerar novamente" : "Criar personagem"}
                 </button>
                 <small>
                   Sem senha. Aprove o rosto e a capa antes de ilustrar as duas
@@ -736,9 +935,14 @@ export default function BookCreator({
                 {child.photo && (
                   <div className="makerCompare">
                     <img src={child.photo} alt="Referência" />
-                    {custom && other && (
-                      <img src={other.photo} alt="Referência do acompanhante" />
-                    )}
+                    {custom &&
+                      others.map((o, i) => (
+                        <img
+                          key={i}
+                          src={o.photo}
+                          alt={"Referência de " + o.name}
+                        />
+                      ))}
                     <button className="text" onClick={() => toggle(!compare)}>
                       {compare ? "Voltar ao livro" : "Comparar com a foto"}
                     </button>
@@ -798,14 +1002,37 @@ export default function BookCreator({
                 Retomar prévia
               </button>
             )}
-            {(book || portraits || pending) && (
-              <button className="makerReset" onClick={reset}>
+            {!pending && balance.generation > 0 && !balance.delivered && (
+              <div className="makerBalance">
+                <small>
+                  {remaining
+                    ? remaining +
+                      " de " +
+                      balance.limit +
+                      " gerações restantes nesta prévia. Refazer um retrato também usa uma geração."
+                    : "Limite de gerações desta prévia atingido."}
+                </small>
+                {remaining > 0 && (book || portraits) && (
+                  <button
+                    className="text"
+                    onClick={async () => {
+                      await confirmations.current;
+                      if (!request.current?.signal.aborted) reset(true);
+                    }}
+                  >
+                    Trocar foto desta prévia
+                  </button>
+                )}
+              </div>
+            )}
+            {(book || portraits || pending || replacing) && (
+              <button className="makerReset" onClick={() => reset(false)}>
                 <RefreshCw size={15} />
                 {pending
                   ? "Cancelar criação"
                   : complete
                     ? "Criar outra história"
-                    : "Trocar foto ou história"}
+                    : "Começar outra história"}
               </button>
             )}
           </div>

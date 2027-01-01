@@ -624,3 +624,235 @@
     padding: 12px;
   }
 }
+
+.bookIntro,
+.originalIntro {
+  font-weight: 650;
+  font-size: 15px;
+  line-height: 1.4;
+  color: #504570;
+  margin: 0 0 8px;
+}
+.bookIntro {
+  flex: 1;
+  max-width: 26ch;
+  padding: 0 4px;
+  text-wrap: balance;
+}
+.whizChoice,
+.whizLine,
+.whizChips,
+.readFirst summary,
+.makerPoster > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.whizChoice {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.whizChoice button,
+.whizChips button {
+  border-radius: 24px;
+  border: 1px solid #daccf8;
+  color: #5528ae;
+  padding: 9px 13px;
+  font-size: 14px;
+  font-weight: 850;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+}
+.whizChoice button[aria-pressed="true"] {
+  background: #6531d9;
+  color: white;
+  border-color: #6531d9;
+}
+.whizChoice button:hover,
+.whizChips button:hover {
+  box-shadow: 0 3px 10px #49288e25;
+}
+.makerPromise,
+.whizChat,
+.readFirst,
+.extraCast,
+.makerBalance {
+  padding: 16px;
+  border-radius: 18px;
+  background: #f7f3ff;
+  line-height: 1.42;
+  overflow-wrap: anywhere;
+}
+.makerPromise {
+  background: linear-gradient(125deg, #fff3d6, #fff7eb);
+  color: #512f35;
+}
+.makerPromise strong,
+.whizLine b {
+  font: 18px var(--title);
+}
+.makerPromise p,
+.readFirst p {
+  font-size: 15px;
+  margin: 6px 0;
+}
+.makerPromise small {
+  color: #704112;
+}
+.whizChat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  background:
+    radial-gradient(ellipse at 10% 0, #dff8ff, transparent 70%), #f1e9ff;
+}
+.whizLine {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.whizLine b {
+  margin-right: auto;
+}
+.whizLine > span {
+  position: relative;
+  font-size: 32px;
+  color: #ffbf00;
+  line-height: 1;
+  text-shadow: 1px 3px #f68c16;
+  transform: rotate(-12deg);
+}
+.whizLine > span:after {
+  content: "••";
+  position: absolute;
+  inset: 12px auto auto 10px;
+  font-size: 9px;
+  color: #362057;
+  text-shadow: none;
+  letter-spacing: 1px;
+}
+.whizBubble label {
+  background: #fff;
+  padding: 15px;
+  border-radius: 3px 18px 18px;
+  box-shadow: 0 3px 8px #4b248511;
+}
+.whizBubble p {
+  width: fit-content;
+  max-width: 90%;
+  margin: 0 0 16px auto;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  background: #6032c9;
+  padding: 9px 16px;
+  border-radius: 18px 18px 3px;
+}
+.whizChips {
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+.whizChips button {
+  background: #ffffffcf;
+  text-align: left;
+  padding: 8px 11px;
+}
+.whizChat .primary {
+  margin-left: auto;
+}
+.whizChat .primary:disabled {
+  opacity: 0.55;
+}
+.readFirst summary,
+.makerBalance button {
+  color: #572caf;
+  cursor: pointer;
+  font-weight: 850;
+}
+.readFirst p {
+  margin-top: 1em;
+}
+.extraCast {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.makerBalance {
+  display: grid;
+  gap: 9px;
+  justify-items: start;
+}
+.draftNotice {
+  color: #05664c;
+  font-size: 15px;
+  font-weight: 850;
+}
+.makerCompare {
+  flex-wrap: wrap;
+}
+.makerPoster {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 30px;
+}
+.makerPoster > span {
+  background: #fff;
+  border-radius: 26px;
+  padding: 7px 16px;
+  color: #402573;
+  font-weight: 900;
+  font-size: 14px;
+}
+@media (min-width: 821px) {
+  .makerGrid:not(.hasBook) {
+    overflow: clip;
+  }
+  .makerGrid:not(.hasBook) .makerStage {
+    justify-content: flex-start;
+  }
+  .makerPoster {
+    position: sticky;
+    top: 125px;
+    padding: 28px 0;
+  }
+}
+@media (max-width: 440px) {
+  .whizChoice {
+    gap: 5px;
+  }
+  .whizChoice button {
+    font-size: 13px;
+    padding: 9px;
+  }
+  .makerPromise,
+  .extraCast,
+  .whizChat {
+    padding: 12px;
+  }
+  .extraCast .makerUpload {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .whizBubble {
+    animation: whizAppear 0.35s ease-out;
+  }
+  @keyframes whizAppear {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+}
+.cloudOpen .shelfThumb {
+  width: 48px;
+  height: 57px;
+  object-fit: cover;
+  border-radius: 5px 9px 9px 5px;
+  box-shadow:
+    -2px 3px #d7c4f5,
+    0 6px 10px #4923832e;
+  transform: rotate(-4deg);
+}

@@ -127,7 +127,9 @@ export function directProof(plan, profiles) {
     characters,
     framing:
       framing +
-      ". Todos os rostos visíveis, separados, bem iluminados, sem oclusão. P1 à esquerda quando houver P2 à direita.",
+      ". Todos os rostos visíveis, separados, bem iluminados, sem oclusão. Da esquerda para a direita, nesta ordem: " +
+      characters.join(", ") +
+      ".",
   });
   return {
     ...plan,
@@ -135,7 +137,7 @@ export function directProof(plan, profiles) {
     title:
       profiles.length === 1
         ? plan.title
-        : names.join(" e ") + " • " + plan.title,
+        : new Intl.ListFormat("pt-BR").format(names) + " • " + plan.title,
     cover: direction(
       plan.cover,
       "Retrato frontal com os rostos em destaque, sem cobrir olhos nem cabelo",
