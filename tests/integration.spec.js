@@ -26,12 +26,19 @@ test("O painel controla os livros do Estúdio na nova página", async ({
   await expect(toggle).toHaveText("Ocultar");
   await page.goto("/");
   await farol.getByText("Personalizar").click();
+  await expect(page.locator("#criar select").first()).toHaveValue(
+    "catalog-farol",
+  );
+  await expect(page).toHaveURL(/#criar$/);
+  await page
+    .getByRole("button", { name: "Criar do zero", exact: true })
+    .last()
+    .click();
+  await expect(page.locator("#criar textarea")).toBeVisible();
+  await page.goto("/#/create/farol");
   await expect(page.locator("#pilot-slot #editor")).not.toBeEmpty();
-  await expect(page).toHaveURL(/#\/create\/farol$/);
   await page.locator(".back-site").click();
   await expect(page.locator(".hero")).toBeVisible();
-  await page.getByRole("link", { name: "Criar do zero" }).click();
-  await expect(page.locator("#pilot-slot #editor")).not.toBeEmpty();
   expect(errors).toEqual([]);
 });
 test("Comparador acessível e logo inteira no rodapé", async ({ page }) => {

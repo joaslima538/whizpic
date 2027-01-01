@@ -1,3 +1,6 @@
+import {AsyncLocalStorage} from 'node:async_hooks';
+const requestSignal=new AsyncLocalStorage();
+export function cancellable(signal,task) {return requestSignal.run(signal,task);}
 import {trackCall} from './usage.mjs';
 import {readFile} from 'node:fs/promises';
 import {artStyles} from '../assets/piloto/styles.js';
@@ -195,8 +198,7 @@ export function createEngine(apiKey, request = fetch) {
     try {
       response = await request(`https://api.openai.com/v1/${path}`,{
         ...options,headers:{...options.headers,Authorization:`Bearer ${apiKey}`},
-        signal:options.signal ? AbortSignal.any([options.signal, AbortSignal.timeout(230000)]) :
-          AbortSignal.timeout(format==='audio' ? 16000 : 230000)
+        signal:AbortSignal.any([options.signal,requestSignal.getStore(),AbortSignal.timeout(format==='audio'?16000:230000)].filter(Boolean))
       });
     } catch {
       throw new PilotError('O serviço de IA demorou ou está inacessível. Tente novamente.',502);
@@ -404,7 +406,7 @@ ${limits}`;
     },
 
     async illustration(input, update, _source, proof=false) {
-      const brief = validateBrief(input?.brief,proof);
+      const brief = validateBrief(input?.brief,proof && input?.brief?.count!==4);
       const index = input?.index;
       if (!Number.isInteger(index) || index < -1 || index >= brief.count) throw new PilotError('Selecione uma página válida.');
       const plan = checkPlan(input.plan,brief);

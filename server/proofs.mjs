@@ -1,3 +1,4 @@
+import { describeCast } from "./profiles.mjs";
 import {
   mkdir,
   readdir,
@@ -185,16 +186,7 @@ function reconcile(run, { cost }) {
 }
 
 async function planProof(run, engine, update) {
-  const profiles = [];
-  for (const [i, person] of run.brief.characters.entries()) {
-    const traits = await engine.profile(person, update);
-    profiles.push({
-      ...traits,
-      id: "P" + (i + 1),
-      name: person.name,
-      role: i ? "Companheiro de aventura" : "Protagonista",
-    });
-  }
+  const profiles = await describeCast(run.brief, engine, update);
   const { plan, editorNotes } =
     run.product === "collection"
       ? { plan: collectionPlan(profiles[0]), editorNotes: [] }

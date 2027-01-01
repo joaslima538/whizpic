@@ -84,6 +84,7 @@ function Spread({ data, index, book }) {
 
 export default function Studio({
   screen,
+  create,
   id,
   close,
   checkout,
@@ -132,12 +133,6 @@ export default function Studio({
     confirm(null);
     setView(next);
     page(0);
-  }
-  function start() {
-    update({ ...blank, id: 0 });
-
-    mark(false);
-    go("choose");
   }
   usePreviewDialog(dialog, suspended);
   useEffect(() => {
@@ -274,9 +269,12 @@ export default function Studio({
                 </button>
               ))}
             </div>
-            <a className="studioLink" href="#/create">
-              Ou invente uma história no Estúdio com IA →
-            </a>
+            <button
+              className="studioLink"
+              onClick={() => create({ story: "custom" })}
+            >
+              Ou invente uma história com foto →
+            </button>
           </>
         )}
         {view === "child" && (
@@ -298,6 +296,19 @@ export default function Studio({
                 <p>{book.intro}</p>
               </div>
             </div>
+            <button
+              className="studioLink"
+              type="button"
+              onClick={() =>
+                create({
+                  story: "shelf-" + book.id,
+                  name: data.name,
+                  age: Math.min(10, Number(data.age)),
+                })
+              }
+            >
+              Criar capa e páginas com foto →
+            </button>
             <div className="fields">
               <label>
                 Nome da criança
@@ -434,10 +445,10 @@ export default function Studio({
             </div>
             <div className="readerActions">
               {example ? (
-                <a className="primary" href="#/create">
+                <button className="primary" onClick={() => create()}>
                   <Sparkles />
                   Criar meu livro
-                </a>
+                </button>
               ) : (
                 <>
                   <button className="plain" onClick={() => go("child")}>
@@ -486,9 +497,7 @@ export default function Studio({
         )}
         {view === "library" && (
           <>
-            <a className="studioLink libraryLink" href="#/library">
-              Abrir livros e rascunhos do Estúdio →
-            </a>
+            <p>Histórias salvas neste navegador</p>
             {!library.length && !error && (
               <div className="empty">
                 <BookOpen size={52} />
@@ -503,14 +512,18 @@ export default function Studio({
               <div className="stored" key={item.key}>
                 <button
                   onClick={() => {
+                    if (item.generated) return create({ saved: item });
                     update(item);
                     mark(true);
                     go("read");
                   }}
                 >
-                  <img src={books[item.id].cover} alt="" />
+                  <img
+                    src={item.generated ? item.cover : books[item.id].cover}
+                    alt=""
+                  />
                   <span>
-                    {books[item.id].title}
+                    {item.generated ? item.title : books[item.id].title}
                     <small>Para {item.name}</small>
                   </span>
                 </button>
@@ -529,7 +542,7 @@ export default function Studio({
                 )}
               </div>
             ))}
-            <button className="primary" onClick={start}>
+            <button className="primary" onClick={() => create()}>
               <Sparkles size={20} />
               Criar livro
             </button>

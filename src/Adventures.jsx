@@ -58,6 +58,7 @@ export function useStoryShelf({
   child,
   choose,
   personalize,
+  create,
   category,
 }) {
   const [selected, select] = useState(null);
@@ -89,6 +90,7 @@ export function useStoryShelf({
       cover={<Cover book={selected} child={protagonist} flying />}
       picker={choose && <FacePicker child={child} choose={choose} />}
       checkout={checkout}
+      create={() => create({ story: "shelf-" + selected.id })}
       personalizeBook={personalize && (() => personalize(selected))}
       close={() => select(null)}
     />
@@ -119,10 +121,11 @@ export function BookButton({
   );
 }
 
-export default function Adventures({ checkout }) {
+export default function Adventures({ checkout, create }) {
   const [child, choose] = useState(cast[0]);
   const { selected, openBook, reader } = useStoryShelf({
     checkout,
+    create,
     child,
     choose,
   });

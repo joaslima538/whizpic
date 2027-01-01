@@ -247,11 +247,17 @@ export default function Checkout({ order, close }) {
           </div>
           <div className="orderPreview">
             <div className="orderArt">
-              <Jacket
-                name={name || "Seu nome"}
-                title={title}
-                cover={order.cover}
-              />
+              {order.composed ? (
+                <div className="jacket generatedCover">
+                  <img src={order.cover} alt={title} />
+                </div>
+              ) : (
+                <Jacket
+                  name={name || "Seu nome"}
+                  title={title}
+                  cover={order.cover}
+                />
+              )}
               <Star fill="currentColor" aria-hidden="true" />
             </div>
             <div>

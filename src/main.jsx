@@ -16,6 +16,7 @@ import {
   BookHeart,
 } from "lucide-react";
 import Logo from "./Logo";
+import BookCreator from "./BookCreator";
 import PhotoPreview from "./PhotoPreview";
 import { StyleScene, PortraitDemo, Cinema } from "./Showcase";
 import { books } from "./books";
@@ -36,7 +37,7 @@ const categories = ["Todas", ...new Set(books.map((b) => b.category))];
 const steps = [
   [
     "Escolha a aventura",
-    "Invente um enredo no Estúdio ou escolha um livro da coleção para personalizar.",
+    "Escolha uma história da coleção ou invente uma aventura com até dois personagens.",
   ],
   [
     "Apresente o protagonista",
@@ -44,17 +45,17 @@ const steps = [
   ],
   [
     "Abra seu livro",
-    "Revise a história, aprove a capa e veja cada página ganhar vida. Depois, guarde o livro em PDF.",
+    "Confira a capa e aprove para ver as duas primeiras páginas ilustradas. Salve a prévia em Meus livros.",
   ],
 ];
 const faq = [
   [
     "Como meu filho aparece nas ilustrações?",
-    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Depois da autorização, a IA cria uma prévia em Realismo. O rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. A semelhança pode variar. O livro completo é criado à parte no Estúdio.",
+    "Toque em Enviar foto e escolha uma imagem JPG, PNG ou WebP de até 15 MB. Escolha a história e autorize a criação da capa e de duas páginas em Realismo. O rosto mantém o aspecto natural e o corpo e o cenário são ilustrados. A semelhança pode variar.",
   ],
   [
     "Posso criar sem enviar uma foto?",
-    "Sim. No Estúdio, descreva o cabelo, o rosto e outros detalhes da criança. Você também pode fazer uma prévia rápida usando apenas o nome e a idade.",
+    "Sim. Para testar sem foto, use a prévia rápida com nome e idade e veja as ilustrações de exemplo. Para criar as cenas com o rosto da criança, envie uma foto autorizada.",
   ],
   [
     "O que está incluído na prévia rápida?",
@@ -62,7 +63,7 @@ const faq = [
   ],
   [
     "Preciso pagar para ver o livro?",
-    "Você pode criar, ler e salvar os oito livros digitais de graça e sem cadastro. Não oferecemos impressão ou entrega de livros físicos.",
+    "Você vê a capa e duas páginas gratuitamente, sem cadastro. O checkout é uma simulação. Ainda não há cobrança, impressão ou entrega.",
   ],
   [
     "Como funciona a simulação do pedido?",
@@ -70,11 +71,11 @@ const faq = [
   ],
   [
     "Onde ficam as fotos e os livros?",
-    "Na prévia com IA, a foto é enviada à OpenAI após sua autorização. A Whizpic não grava a foto nem o retrato em disco. Baixe a prévia antes de fechar. Nas prévias rápidas das coleções, tudo acontece no seu navegador. A foto fica na memória durante a criação e só é salva neste navegador se você guardar o livro. Para apagar, vá em Meus livros. Limpar os dados do site também apaga os livros. No Estúdio com IA, os dados da história e as fotos autorizadas são enviados para processamento pela OpenAI.",
+    "Após sua autorização, processamos fotos e dados com a OpenAI. Na criação com foto, as referências são temporárias no servidor e a capa fica disponível por até 20 minutos para aprovação. Ao salvar em Meus livros, as ilustrações geradas e o texto ficam neste navegador, sem a foto de referência. Na prévia rápida, a foto da dedicatória, se houver, é salva junto com o livro. Você pode excluir cada item em Meus livros.",
   ],
   [
     "Posso baixar uma cópia?",
-    "Sim! No leitor, use Imprimir / PDF. Na janela de impressão, escolha salvar como PDF, se disponível no seu dispositivo.",
+    "Na prévia rápida, use Imprimir / PDF. Para a prévia ilustrada com sua foto, use Salvar em Meus livros neste navegador.",
   ],
 ];
 function Header({ open, filter }) {
@@ -122,19 +123,19 @@ function Header({ open, filter }) {
                     {c === "Todas" ? "Todas as coleções" : c}
                   </a>
                 ))}
-                <a href="#estudio">Coleção do Estúdio</a>
+                <a href="#estudio">Livros originais</a>
               </div>
             )}
           </div>
           <a href="#como">Como funciona</a>
-          <a href="#estudio">Estúdio IA</a>
+          <a href="#criar">Criar com foto</a>
         </nav>
         <div className="actions">
           <button className="my" onClick={() => open("library")}>
             <BookOpen size={21} />
             Meus livros
           </button>
-          <a className="primary" href="#/create">
+          <a className="primary" href="#criar">
             <Sparkles size={18} /> Criar meu livro
           </a>
         </div>
@@ -186,8 +187,8 @@ function Hero({ open, pick }) {
             <Rays />
           </h1>
           <p>
-            Envie uma foto e veja o rosto do seu filho em uma aventura ilustrada
-            com o dragão Pingo.
+            Envie uma foto e veja seu filho na capa e nas duas primeiras páginas
+            de uma aventura ilustrada. É grátis!
           </p>
           <div className="heroactions">
             <button className="primary big" onClick={pick}>
@@ -338,8 +339,7 @@ function Collection({ open, category, filter, checkout }) {
     </section>
   );
 }
-function StudioCollection() {
-  const [catalog, setCatalog] = useState(null);
+function Originals({ create, catalog, setCatalog }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -353,30 +353,27 @@ function StudioCollection() {
   return (
     <section className="wrap originals" id="estudio">
       <div className="studioIntro">
-        <h2>Estúdio com IA</h2>
+        <h2>Crie do seu jeito</h2>
         <p>
-          Invente uma história ou adapte um livro da coleção. Revise o roteiro e
-          aprove a capa antes de ilustrar as páginas.
+          Conte uma ideia da família ou escolha um dos nossos originais para
+          criar uma versão personalizada.
         </p>
-        <a className="primary" href="#/create">
+        <button className="primary" onClick={() => create({ story: "custom" })}>
           <Sparkles size={18} /> Criar do zero
-        </a>
-        <a href="#/home" className="text">
-          Meu estúdio <ArrowRight size={16} />
-        </a>
+        </button>
       </div>
       <div className="originalList">
         {failed ? (
           <p role="status">
             Não conseguimos carregar a coleção.{" "}
-            <a href="#/collection">Tentar no estúdio</a>
+            <a href="#criar">Criar com foto</a>
           </p>
         ) : !catalog ? (
           <p role="status">Carregando coleção…</p>
         ) : !catalog.length ? (
           <p>Novos livros em breve.</p>
         ) : (
-          catalog.slice(0, 4).map((item) => (
+          catalog.map((item) => (
             <article key={item.id}>
               {item.cover ? (
                 <img loading="lazy" src={item.cover} alt="" />
@@ -385,16 +382,18 @@ function StudioCollection() {
               )}
               <div>
                 <h3>{item.title}</h3>
-                <a href={"#/create/" + item.id}>Personalizar</a>
+                <button
+                  className="text"
+                  onClick={() => create({ story: "catalog-" + item.id })}
+                >
+                  Personalizar
+                </button>
                 <a href={item.pdf} target="_blank" rel="noopener">
                   Ver PDF
                 </a>
               </div>
             </article>
           ))
-        )}
-        {catalog?.length > 4 && (
-          <a href="#/collection">Ver coleção completa →</a>
         )}
       </div>
     </section>
@@ -406,7 +405,31 @@ function App() {
 
   const input = useRef();
   const photoSequence = useRef(0);
-  function pick() {
+  const [catalog, setCatalog] = useState(null);
+  const [draft, begin] = useState(() =>
+    location.hash === "#criar" ? {} : null,
+  );
+  const coverUpload = useRef(false);
+  function create(initial = {}) {
+    setView(null);
+    begin({ ...initial, key: ++photoSequence.current });
+    history.replaceState(null, "", "#criar");
+  }
+  function closeCreator() {
+    begin(null);
+    if (location.hash === "#criar")
+      history.replaceState(null, "", location.pathname + location.search);
+    document.getElementById("inicio").scrollIntoView();
+  }
+  useEffect(() => {
+    const go = () => {
+      if (location.hash === "#criar") begin((existing) => existing || {});
+    };
+    window.addEventListener("hashchange", go);
+    return () => window.removeEventListener("hashchange", go);
+  }, []);
+  function pick(forBook = false) {
+    coverUpload.current = forBook === true;
     input.current.click();
   }
   const { order, checkout, closeCheckout } = useCheckoutPage();
@@ -437,7 +460,8 @@ function App() {
             onChange={(e) => {
               const file = e.target.files[0];
               e.target.value = "";
-              if (file)
+              if (file && coverUpload.current) create({ file });
+              else if (file)
                 setView({
                   screen: "photo",
                   file,
@@ -445,8 +469,18 @@ function App() {
                 });
             }}
           />
-          <Hero open={open} pick={pick} />
-          <Adventures checkout={checkout} />
+          <Hero open={open} pick={() => pick(true)} />
+          {draft && (
+            <BookCreator
+              key={draft.key}
+              initial={draft}
+              catalog={catalog || []}
+              close={closeCreator}
+              checkout={checkout}
+              library={() => open("library")}
+            />
+          )}
+          <Adventures checkout={checkout} create={create} />
           <PortraitDemo pick={pick} />
           <Collection {...{ open, category, filter, checkout }} />
           <GiftDemo open={open} checkout={checkout} />
@@ -474,7 +508,7 @@ function App() {
                   </div>
                 ))}
               </div>
-              <a className="primary big" href="#/create">
+              <a className="primary big" href="#criar">
                 <Sparkles />
                 Começar minha história
               </a>
@@ -489,7 +523,11 @@ function App() {
               </a>
             </div>
           </section>
-          <StudioCollection />
+          <Originals
+            create={create}
+            catalog={catalog}
+            setCatalog={setCatalog}
+          />
           <section className="faq wrap" id="duvidas">
             <h2>Dúvidas frequentes</h2>
             {faq.map(([q, a]) => (
@@ -521,6 +559,7 @@ function App() {
         </footer>
         {view?.screen === "photo" ? (
           <PhotoPreview
+            create={create}
             checkout={checkout}
             suspended={!!order}
             file={view.file}
@@ -531,6 +570,7 @@ function App() {
         ) : (
           view && (
             <Studio
+              create={create}
               suspended={!!order}
               checkout={checkout}
               {...view}

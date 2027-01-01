@@ -100,6 +100,7 @@ export default function Storybook({
   cover,
   picker,
   personalizeBook,
+  create,
   source,
   close,
   checkout,
@@ -332,10 +333,10 @@ export default function Storybook({
                 Personalizar
               </button>
             ) : (
-              <a href="#/create" className="primary">
+              <button onClick={create} className="primary">
                 <Sparkles size={18} />
                 Criar meu livro
-              </a>
+              </button>
             )}
             <button
               type="button"

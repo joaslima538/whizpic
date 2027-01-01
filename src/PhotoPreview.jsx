@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   Camera,
+  BookOpen,
   Gift,
   Crop,
   Download,
@@ -32,7 +33,7 @@ function frame(bitmap, crop) {
 }
 
 // Re-read the original so an optional crop never uses a compressed thumbnail.
-async function preparePhoto(file, crop) {
+export async function preparePhoto(file, crop) {
   if (
     !["image/png", "image/webp", "image/jpeg"].includes(file.type) ||
     file.size > 15 * 1024 * 1024
@@ -76,7 +77,7 @@ async function preparePhoto(file, crop) {
   }
 }
 
-function CropPhoto({ file, save, cancel }) {
+export function CropPhoto({ file, save, cancel }) {
   const canvas = useRef();
   const drag = useRef(null);
   const [bitmap, load] = useState(null);
@@ -178,8 +179,15 @@ function CropPhoto({ file, save, cancel }) {
       </label>
       {error && <p role="alert">{error}</p>}
       <div className="photoTools">
-        <button onClick={cancel}>Voltar</button>
-        <button className="primary" disabled={!bitmap} onClick={apply}>
+        <button type="button" onClick={cancel}>
+          Voltar
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!bitmap}
+          onClick={apply}
+        >
           Usar recorte
         </button>
       </div>
@@ -308,6 +316,7 @@ export default function PhotoPreview({
   pick,
   checkout,
   suspended,
+  create,
 }) {
   const dialog = useRef();
   const request = useRef();
@@ -378,7 +387,7 @@ export default function PhotoPreview({
         <div className="modalbar">
           <span />
           <b>
-            <Sparkles size={15} /> Prévia com IA
+            <Sparkles size={15} /> Retrato em Realismo
           </b>
           <button
             className="round"
@@ -469,6 +478,16 @@ export default function PhotoPreview({
               </button>
             )}
           </>
+        )}
+        {!busy && !cropping && photo && (
+          <button
+            type="button"
+            className="text"
+            onClick={() => create({ photo, file })}
+          >
+            <BookOpen size={16} />
+            Criar livro com esta foto
+          </button>
         )}
         <div className="photoTools">
           {!busy && !cropping && (

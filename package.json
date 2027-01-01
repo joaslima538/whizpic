@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node server/build.mjs",
     "start": "node server/index.mjs",
-    "test": "node --test server/pilot.test.mjs server/proofs.test.mjs src/order.test.mjs",
+    "test": "node --test server/pilot.test.mjs server/proofs.test.mjs server/book-preview.test.mjs src/order.test.mjs",
     "test:e2e": "playwright test"
   },
   "dependencies": {

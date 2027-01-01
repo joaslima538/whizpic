@@ -1,3 +1,5 @@
+import {prepareBook,makeCover,makePages} from './book-preview.mjs';
+import {cancellable} from './engine.mjs';
 import {createProofs} from './proofs.mjs';
 import {createServer} from 'node:http';
 import {timingSafeEqual,randomUUID,createHmac} from 'node:crypto';
@@ -179,6 +181,41 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     });
   }
 
+  // The public preview owns its own short-lived session job. It never opens
+  // an admin proof, accepts an arbitrary plan, or returns the original photos.
+  function runBook(job,cover) {
+    expire();
+    const units=cover?1:2-job.result.pages.length;
+    if (running>=2||starts.length+units>hourlyLimit) throw new PilotError('Muitas histórias em criação. Tente novamente mais tarde.',429);
+    starts.push(...Array(units).fill(Date.now()));
+    running++;
+    job.state='running';
+    job.stage=cover?'Preparando a aventura':'Preparando as páginas';
+    job.error=undefined;
+    const {signal}=job.controller;
+    const update=stage=>{job.stage=stage;};
+    cancellable(signal,async()=>{
+      try {
+        if (cover) {
+          job.result=await makeCover(job.book,engine,update,signal);
+          job.state='cover';
+        } else {
+          await makePages(job.book,job.result,engine,update,signal);
+          job.state='done';
+        }
+      } catch(error) {
+        job.state=cover?'failed':'paused';
+        job.error=error instanceof PilotError && error.status===400?error.message:
+          'Não foi possível concluir esta etapa. Tente novamente.';
+      } finally {
+        running--;
+        job.expires=Date.now()+lifetime;
+        if (['failed','done'].includes(job.state)) delete job.book;
+        await log('jobs',{operation:cover?'bookCover':'bookPages',status:['cover','done'].includes(job.state)?'completed':'failed'});
+      }
+    });
+  }
+
   async function api(req, res, path) {
     const ready = Boolean(engine && (studioSessions || secret.length >= 12));
     if (!ready) return json(res,503,{ready:false,error:'Conecte o provedor de IA e configure uma chave de acesso ao piloto.'});
@@ -190,8 +227,35 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     }
     if (!owner) return json(res,401,{ready:true,error:'Informe a chave de acesso do piloto.'});
     if (path === '/api/pilot/status' && req.method === 'GET') return json(res,200,{ready:true,authorized:true});
+    const approval=/^\/api\/pilot\/jobs\/([a-f0-9-]{36})\/pages$/.exec(path);
+    if (req.method==='POST'&&(path==='/api/pilot/book'||approval)) {
+      if(!session(req,'guest')) throw new PilotError('Atualize a página para iniciar a criação.',401);
+      const data=await readBody(req,approval?512:6500000);
+      expire();
+      const guest=session(req,'guest');
+      if(!guest) throw new PilotError('Sessão expirada.',401);
+      if (approval) {
+        const job=jobs.get(approval[1]);
+        if(!job||job.owner!==guest||!job.isBook) throw new PilotError('Prévia expirada. Comece outra história.',404);
+        if (data?.approved!==true) throw new PilotError('Confira a capa antes de continuar.');
+        if (!['cover','paused'].includes(job.state)) throw new PilotError('Essa etapa já foi iniciada.',409);
+        if (job.attempts>=3) throw new PilotError('Limite de tentativas desta prévia atingido.',429);
+        runBook(job,false);
+        job.attempts++;
+        return json(res,202,{id:approval[1]});
+      }
+      const book=await prepareBook(data,catalog);
+      if(jobs.size>=32||[...jobs.values()].some(job=>job.owner===guest&&job.isBook&&job.state==='running'))
+        throw new PilotError('Uma criação já está em andamento. Aguarde e tente novamente.',429);
+      const id=randomUUID();
+      const job={owner:guest,isBook:true,controller:new AbortController(),book,attempts:0};
+      runBook(job,true);
+      jobs.set(id,job);
+      return json(res,202,{id});
+    }
     const match = /^\/api\/pilot\/jobs\/([a-f0-9-]{36})$/.exec(path);
     if (match && ['GET','DELETE'].includes(req.method)) {
+      expire();
       const job = jobs.get(match[1]);
       if (!job || job.owner!==owner) return json(res,404,{error:'Esta tarefa expirou. Você pode iniciar a etapa novamente.'});
       if (req.method === 'DELETE') {
@@ -199,6 +263,13 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
         else if (job.state === 'running') return json(res,409,{error:'A geração ainda está em andamento.'});
         jobs.delete(match[1]);
         return json(res,200,{deleted:true});
+      }
+      if(job.isBook) {
+        // Return just the newly finished illustrations on each poll.
+        const seen=new URL(req.url,'http://localhost').searchParams;
+        const result=job.result&&{title:job.result.title,cover:seen.has('cover')?undefined:job.result.cover,
+          pages:job.result.pages.slice(seen.get('pages')==='1'?1:0)};
+        return json(res,200,{state:job.state,stage:job.stage,error:job.error,result});
       }
       if (job.preview) {
         const seen=new URL(req.url,'http://localhost').searchParams.getAll('seen');

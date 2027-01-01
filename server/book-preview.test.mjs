@@ -1,0 +1,185 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm, readdir, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { createPilotServer } from "./index.mjs";
+import { makeCover, prepareBook } from "./book-preview.mjs";
+import { collectionPlan } from "./proof-story.mjs";
+
+const first = { name: "Ana", photos: ["data:image/jpeg;base64,/9j/2Q=="] };
+const second = { name: "Isa", photos: ["data:image/jpeg;base64,/9j/2A=="] };
+const input = {
+  story: "custom",
+  consent: true,
+  age: 5,
+  characters: [first, second],
+  idea: "Dois irmãos acham um castelo",
+};
+const post = (body) => ({
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+async function service(t, engine) {
+  const dir = await mkdtemp(join(tmpdir(), "book-preview-"));
+  const server = createPilotServer({
+    engine,
+    studioSessions: true,
+    dataDirectory: dir,
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  t.after(async () => {
+    await new Promise((r) => server.close(r));
+    await rm(dir, { recursive: true, force: true });
+  });
+  const url = "http://127.0.0.1:" + server.address().port + "/api/pilot/";
+  async function visitor() {
+    const cookie = (await fetch(url + "status")).headers
+      .get("set-cookie")
+      .split(";")[0];
+    return (path, options = {}) =>
+      fetch(url + path, {
+        ...options,
+        headers: { ...options.headers, cookie },
+      });
+  }
+  return { dir, visitor };
+}
+
+test("criação pública exige autorização, aceita apenas o elenco do produto e limita o acesso às histórias", async () => {
+  for (const invalid of [
+    { consent: false },
+    { characters: [] },
+    { characters: [first, first] },
+    { story: "shelf-2" },
+    { characters: [{ name: "Ana", photos: [] }] },
+    { age: 80 },
+    { idea: "" },
+    { story: "../../not-a-book" },
+  ]) {
+    await assert.rejects(prepareBook({ ...input, ...invalid }, {}));
+  }
+  const engine = {
+    profile: async () => ({
+      appearance: "cabelo castanho",
+      signature: "sardas",
+    }),
+    illustration: async ({ brief, plan, index }) => {
+      assert.equal(index, -1);
+      assert.equal(brief.style, "realista");
+      assert.equal(brief.count, plan.pages.length);
+      assert.ok(plan.pages.slice(0, 2).every((p) => p.body.includes("Ana")));
+      return { image: "Capa" };
+    },
+  };
+  for (const story of [
+    "concha",
+    ...Array.from({ length: 9 }, (_, i) => "shelf-" + i),
+  ]) {
+    const prepared = await prepareBook(
+      { ...input, story, characters: [first], style: "digital" },
+      null,
+    );
+    const result = await makeCover(
+      prepared,
+      engine,
+      () => {},
+      new AbortController().signal,
+    );
+    assert.deepEqual(result.pages, []);
+    assert.match(result.title, /Ana/);
+  }
+});
+
+test("livro público é privado por sessão, exige aprovação e retoma só a cena faltante", async (t) => {
+  const calls = [];
+  let fail = true;
+  const engine = {
+    profile: async () => ({
+      appearance: "cabelo castanho",
+      signature: "sardas",
+    }),
+    plan: async (brief) => {
+      assert.equal(brief.readingAge, 5);
+      assert.ok(brief.premise.includes(input.idea));
+      const plan = collectionPlan(first);
+      plan.title = "Dois amigos";
+      plan.pages.forEach((p) => (p.body += " Isa sorriu."));
+      return { plan };
+    },
+    illustration: async (
+      { index, plan, anchor, brief },
+      update,
+      source,
+      proof,
+    ) => {
+      assert.equal(proof, true);
+      assert.deepEqual(
+        plan.cast.map((p) => p.name),
+        ["Ana", "Isa"],
+      );
+      assert.deepEqual(brief.characters, input.characters);
+      if (index >= 0) assert.equal(anchor, "art-1");
+      calls.push(index);
+      if (index === 1 && fail) {
+        fail = false;
+        throw Error("provider failure");
+      }
+      return { image: "art" + index };
+    },
+  };
+  const { dir, visitor } = await service(t, engine);
+  const api = await visitor(),
+    other = await visitor();
+  const res = await api("book", post(input));
+  assert.equal(res.status, 202);
+  const path = "jobs/" + (await res.json()).id;
+  const poll = async (query = "") => {
+    for (let i = 0; i < 30; i++) {
+      const response = await (await api(path + query)).json();
+      if (response.state !== "running") return response;
+      await delay(15);
+    }
+    assert.fail("Tarefa não terminou");
+  };
+  const cover = await poll();
+  assert.equal(cover.state, "cover");
+  assert.deepEqual(calls, [-1]);
+  assert.equal(cover.result.title, "Ana e Isa • Dois amigos");
+  assert.doesNotMatch(
+    JSON.stringify(cover),
+    /base64|signature|characters|castanho/,
+  );
+  assert.equal((await other(path)).status, 404);
+  assert.equal(
+    (await other(path + "/pages", post({ approved: true }))).status,
+    404,
+  );
+  assert.equal(
+    (await api(path + "/pages", post({ approved: false }))).status,
+    400,
+  );
+  const pages = () => api(path + "/pages", post({ approved: true }));
+  assert.equal((await pages()).status, 202);
+  const partial = await poll("?cover=1");
+  assert.equal(partial.state, "paused");
+  assert.equal(partial.result.pages.length, 1);
+  assert.equal(partial.result.cover, undefined);
+  assert.equal((await pages()).status, 202);
+  const final = await poll("?cover=1&pages=1");
+  assert.equal(final.state, "done");
+  assert.equal(final.result.pages.length, 1);
+  assert.equal(final.result.pages[0].image, "art1");
+  assert.deepEqual(calls, [-1, 0, 1, 1]);
+  assert.equal((await pages()).status, 409);
+  assert.equal((await api(path, { method: "DELETE" })).status, 200);
+  assert.equal((await api(path)).status, 404);
+  await delay(40);
+  for (const file of await readdir(dir))
+    assert.doesNotMatch(
+      await readFile(join(dir, file), "utf8"),
+      /base64|castelo|Ana|Isa/,
+    );
+});

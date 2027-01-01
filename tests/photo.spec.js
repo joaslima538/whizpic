@@ -61,7 +61,7 @@ test("Foto na página inicial, apenas Realismo, comparar e baixar", async ({
     await expect(
       page.getByRole("button", { name: "3D", exact: true }),
     ).toHaveCount(0);
-    await choose(page, "Enviar foto", "public/art/portrait-0.webp");
+    await choose(page, "Testar com minha foto", "public/art/portrait-0.webp");
     const button = page.getByRole("button", {
       name: "Gerar prévia em Realismo",
     });
@@ -183,11 +183,124 @@ test("Bloqueia fotos inválidas e informa quando o serviço não está disponív
   page,
 }) => {
   await page.goto("/");
-  await choose(page, "Enviar foto", "assets/piloto/face-realista.webp");
+  await choose(
+    page,
+    "Testar com minha foto",
+    "assets/piloto/face-realista.webp",
+  );
   await expect(page.getByRole("alert")).toContainText("pequena demais");
   await choose(page, "Escolher outra foto", "public/art/portrait-0.webp");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Gerar prévia em Realismo" }).click();
   await expect(page.getByRole("alert")).toContainText("indisponível");
   await expect(page.getByText("Baixar Realismo")).toHaveCount(0);
+});
+
+test("Livro na landing · foto, aprovação, duas cenas, checkout e histórico local", async ({
+  page,
+}, testInfo) => {
+  const edits = [];
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  const stop = await visit(page, async (url, { body }) => {
+    if (url.endsWith("/images/edits")) {
+      edits.push(body);
+      const file = body.get("image[]");
+      return Response.json({
+        data: [
+          {
+            b64_json: Buffer.from(await file.arrayBuffer()).toString("base64"),
+          },
+        ],
+      });
+    }
+    const operation = JSON.parse(body).text.format.name;
+    const value =
+      operation === "whizpic_reference"
+        ? {
+            usable: true,
+            issue: "",
+            appearance: "Cabelo castanho",
+            signature: "Sardas",
+          }
+        : { issues: [], critical: false };
+    return Response.json({
+      output: [
+        { content: [{ type: "output_text", text: JSON.stringify(value) }] },
+      ],
+    });
+  });
+  try {
+    const form = page.locator("#criar");
+    await choose(page, "Enviar foto", "public/art/portrait-0.webp");
+    await expect(page).toHaveURL(/#criar$/);
+    await expect(form.getByAltText("Foto selecionada")).toBeVisible();
+    await form.getByLabel("Nome da criança").fill("Luísa");
+    await form.getByLabel("Escolha a história").selectOption("shelf-1");
+    await expect(form.getByText("Gerar minha capa")).toBeDisabled();
+    await form.getByRole("checkbox").check();
+    for (const width of [320, 390, 1366]) {
+      await page.setViewportSize({ width, height: 860 });
+      await expect(form).toBeInViewport();
+      expect(
+        await page.evaluate(() => document.body.scrollWidth),
+      ).toBeLessThanOrEqual(width);
+      await form.screenshot({
+        path: testInfo.outputPath("form-" + width + ".png"),
+      });
+    }
+    await form.getByText("Gerar minha capa").click();
+    const approve = form.getByText("Aprovar capa e gerar 2 páginas");
+    await expect(approve).toBeVisible({ timeout: 15000 });
+    expect(edits).toHaveLength(1);
+    const cover = await form.locator(".makerSpread img").getAttribute("src");
+    await expect(form.locator("h3")).toContainText(
+      "Luísa em O Vale dos Dinossauros",
+    );
+    await approve.click();
+    await expect(form.getByText("Salvar em Meus livros")).toBeVisible({
+      timeout: 15000,
+    });
+    expect(edits).toHaveLength(3);
+    for (const edit of edits.slice(1)) {
+      expect(edit.getAll("image[]")).toHaveLength(2);
+      expect(edit.get("quality")).toBe("high");
+      expect(edit.get("input_fidelity")).toBe("high");
+    }
+    await form.getByText("Página 1", { exact: true }).click();
+    await expect(form.locator(".makerSpread")).toContainText(
+      "Luísa achou uma pedra",
+    );
+    await form.getByText("Página 2", { exact: true }).click();
+    await expect(form.locator(".makerSpread")).toContainText(
+      "Em 6 anos de vida, Luísa",
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await form.screenshot({ path: testInfo.outputPath("pages.png") });
+    await form.getByText("Salvar em Meus livros").click();
+    await expect(form.getByText("Abrir Meus livros")).toBeVisible();
+    await form.getByText("Simular pedido").click();
+    await expect(page.locator(".checkout .jacket img")).toHaveAttribute(
+      "src",
+      cover,
+    );
+    await page.getByText("Ir para o checkout").click();
+    await page.getByText("Confirmar simulação").click();
+    await page.getByText("Voltar à prévia").click();
+    await expect(form.locator(".makerSpread")).toContainText(
+      "Em 6 anos de vida, Luísa",
+    );
+    await page.reload();
+    await page
+      .getByRole("button", { name: "Meus livros", exact: true })
+      .first()
+      .click();
+    await page.getByText("Para Luísa").click();
+    await form.getByText("Página 1", { exact: true }).click();
+    await expect(form.locator(".makerSpread")).toContainText("Luísa achou");
+    expect(edits).toHaveLength(3);
+    expect(errors).toEqual([]);
+  } finally {
+    await stop();
+  }
 });
