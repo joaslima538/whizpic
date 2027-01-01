@@ -702,6 +702,7 @@ for (const custom of [false, true])
         const { url } = await user(book + "/" + asset, {});
         await stranger(url, null, "GET", 404);
         const pdf = (await user(url)).toString("latin1");
+        assert.match(pdf, /\/FontFile2/);
         assert.equal(pdf.match(/\/Type \/Page\b/g).length, 16);
         assert.equal(pdf.includes("/TrimBox"), asset === "print");
       }

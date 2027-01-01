@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
 import { PilotError, containsName } from "./engine.mjs";
 
@@ -26,6 +27,20 @@ export function volumePDF(book, print = false) {
     autoFirstPage: false,
     info: { Title: title, Author: "WhizPic" },
   });
+  doc.registerFont(
+    "display",
+    fileURLToPath(
+      import.meta
+        .resolve("@fontsource/fredoka-one/files/fredoka-one-latin-400-normal.woff"),
+    ),
+  );
+  doc.registerFont(
+    "body",
+    fileURLToPath(
+      import.meta
+        .resolve("@fontsource/nunito/files/nunito-latin-600-normal.woff"),
+    ),
+  );
   const chunks = [];
   const done = new Promise((resolve, reject) => {
     doc.on("data", (chunk) => chunks.push(chunk));
@@ -39,7 +54,7 @@ export function volumePDF(book, print = false) {
   }
   function text(value, y, h, size, color, bold = false) {
     const opts = { align: "center", width: w - 2 * b - 80, lineGap: 2 };
-    doc.font(bold ? "Helvetica-Bold" : "Helvetica").fillColor(color);
+    doc.font(bold ? "display" : "body").fillColor(color);
     while (size > 8 && doc.fontSize(size).heightOfString(value, opts) > h)
       size--;
     if (doc.fontSize(size).heightOfString(value, opts) > h)
