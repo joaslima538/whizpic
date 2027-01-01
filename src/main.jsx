@@ -27,6 +27,7 @@ import "@fontsource-variable/nunito";
 import "@fontsource/fredoka-one/latin-400.css";
 import "./style.css";
 import { GiftDemo, Bedtime } from "./Gift";
+import { composeCover } from "../assets/piloto/cover";
 import Checkout from "./Checkout";
 import "./gift.css";
 import "./checkout.css";
@@ -76,7 +77,7 @@ const faq = [
   ],
   [
     "Como funciona a simulação do pedido?",
-    "Personalize a capa com um nome, uma ilustração da coleção ou uma prévia gerada com sua foto. Escreva uma dedicatória e teste quantidades, frete e formas de pagamento. Os preços são ilustrativos. O checkout não pede dados bancários ou endereço, não faz cobranças e não envia pedidos.",
+    "Personalize a capa com um nome, uma ilustração da coleção ou uma prévia gerada com sua foto. Escreva uma dedicatória e teste quantidades, frete e formas de pagamento. Os preços são ilustrativos. O exemplo rápido funciona sem dados de compra. No checkout da prévia salva, use apenas dados fictícios para testar o pedido, sem cobrança ou entrega.",
   ],
   [
     "Onde ficam as fotos e os livros?",
@@ -458,6 +459,28 @@ function App() {
     input.current.click();
   }
   const { order, checkout, closeCheckout } = useCheckoutPage();
+  const [demo, setDemo] = useState(location.hash === "#teste-checkout");
+  const [demoStatus, describeDemo] = useState("");
+  async function testCheckout() {
+    describeDemo("Abrindo…");
+    try {
+      const sample = await platformAPI("shop/demo", {
+        method: "POST",
+        body: "{}",
+      });
+      const cover = await composeCover(sample.cover, sample.title);
+      checkout({ ...sample, cover, library: () => open("library") });
+      describeDemo("");
+    } catch (e) {
+      describeDemo(e.message);
+    }
+  }
+  useEffect(() => {
+    const change = () => setDemo(location.hash === "#teste-checkout");
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
+
   useEffect(() => {
     const hash = window.location.hash.slice(1);
     const section = ["estilos", "rosto-3d"].includes(hash) ? "realismo" : hash;
@@ -494,6 +517,28 @@ function App() {
                 });
             }}
           />
+          {demo && (
+            <section className="demoShop">
+              <img src="/cast/0-7-0.webp" alt="Lia e a chave dourada" />
+              <div>
+                <h1>Uma compra de faz de conta</h1>
+                <p>
+                  Teste os formatos, o frete, o cupom MAGIA10 e o pagamento com
+                  dados fictícios. Depois de aprovar, volte aqui para testar
+                  outro método. Você pode guardar até três exemplos em Meus
+                  livros por 24 horas.
+                </p>
+                <button
+                  className="primary"
+                  disabled={demoStatus === "Abrindo…"}
+                  onClick={testCheckout}
+                >
+                  Testar checkout com Lia <ArrowRight />
+                </button>
+                <p role="status">{demoStatus}</p>
+              </div>
+            </section>
+          )}
           <Hero open={open} pick={() => pick(true)} />
           {draft && (
             <BookCreator

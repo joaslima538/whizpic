@@ -18,7 +18,7 @@ Use Node.js 22.13+ ou 24 e npm. Rode `npm ci`, `npm run build` e `npm start`. O 
 - A prévia e os novos projetos usam apenas Realismo. Rascunhos sem arte ou geração em curso passam para Realismo. Para manter a continuidade, projetos já ilustrados ainda podem usar o acabamento anterior.
 - Em [Nossas coleções](/#colecoes), as oito capas abrem no leitor animado. Cada personagem de exemplo protagoniza duas aventuras. **Personalizar** permite escolher o nome e a idade, criar uma dedicatória e escolher entre dois finais ilustrados. A foto dessa prévia aparece na dedicatória e as cenas mantêm o personagem de exemplo. Nome, idade, foto da dedicatória e mensagem são processados no navegador. As prévias salvas ficam no IndexedDB do mesmo perfil. Não consomem créditos de IA.
 - Em [Personalizar a capa](/#presente), o nome muda a capa e o texto do exemplo do Pingo. A mesma simulação de pedido pode ser aberta na leitura de qualquer prévia rápida, inclusive as salvas, ou a partir de uma prévia de Realismo. O vídeo em `/simulacao.mp4` apresenta a história da Clara.
-- O checkout abre uma página inteira na rota `#checkout` e simula Pix, cartão de crédito e boleto. A prévia permanece em memória até o retorno. O histórico do navegador não recebe dados da criança. Não cria pedido, não cobra, não pede endereço ou dados de pagamento e não modifica o livro salvo. Os valores ilustrativos ficam em `src/order.js` em centavos. A capa dura custa R$ 119 por exemplar (1 a 3). O frete padrão está incluído e o expresso adiciona R$ 19,90 por pedido.
+- Nos exemplos rápidos, o checkout abre uma página inteira na rota `#checkout` e simula Pix, cartão de crédito e boleto. A prévia permanece em memória até o retorno. O histórico do navegador não recebe dados da criança. Não cria pedido, não cobra, não pede endereço ou dados de pagamento e não modifica o livro salvo. Os valores ilustrativos ficam em `src/order.js` em centavos. A capa dura custa R$ 119 por exemplar (1 a 3). O frete padrão está incluído e o expresso adiciona R$ 19,90 por pedido.
 - Depois da primeira visita e da instalação do service worker, o navegador pode repetir a simulação offline. Em erros 502, 503 ou 504 tenta recuperar o site do cache. O catálogo do Estúdio e a geração de imagens continuam dependendo da API.
 - A seção **Crie do seu jeito** exibe originais ativos de `/api/collections`. O painel controla esses títulos, independentemente das prévias rápidas. A biblioteca local oferece um link para a estante do estúdio.
 - O build do serviço Node transforma `landing.html` no índice de produção e preserva o estúdio e as rotas `#/` existentes. A página e o estúdio carregam seus estilos separadamente. O `index.html` da raiz continua disponível para o site estático legado.
@@ -36,6 +36,31 @@ Use Node.js 22.13+ ou 24 e npm. Rode `npm ci`, `npm run build` e `npm start`. O 
 | `OPENAI_TEXT_MODEL` | Opcional. Padrão `gpt-4.1`. Para adaptar PDFs, mantenha um modelo que aceite arquivos PDF na Responses API. |
 | `OPENAI_IMAGE_MODEL` | Opcional. Padrão `gpt-image-1.5`. |
 | `PILOT_HOURLY_LIMIT` | Limite global de tarefas por hora. Padrão 36. Clientes do piloto compartilham essa cota. |
+
+## E5 · Como testar uma compra
+
+1. Abra [Teste com Lia](/#teste-checkout) e clique em **Testar checkout com Lia**. Use apenas dados fictícios. Este exemplo usa imagens da galeria, dispensa IA e fica na estante por até 24 horas. Uma nova visita retoma a tentativa pendente. Uma compra aprovada permite iniciar outro exemplo, até três por estante. O exemplo não reserva cupons, não chama o Asaas e não envia avisos externos.
+2. Experimente duas capas comuns, frete expresso para 01001-000 e o cupom de teste **MAGIA10**. A conta inicial dá R$ 179,80 em livros, menos R$ 17,98 de desconto, mais R$ 28,90 de frete, total de R$ 190,72. O PDF é uma unidade sem frete. A capa dura usa o preço congelado da edição quando houver. Para impressos, o frete usa zonas fictícias por CEP e quantidade. A previsão inclui produção e pula fins de semana, sem calendário de feriados. O ViaCEP recebe apenas o CEP consultado. Em caso de falha, complete o endereço à mão.
+3. Selecione Pix, cartão parcelado ou boleto. Leia os termos e a política provisórios e aceite ambos. Clique em **Gerar pedido de teste**. No exemplo da Lia escolha aprovação, recusa ou vencimento. O QR e os códigos locais são fictícios. O livro aprovado fica em **Meus livros** com 12 páginas e PDF.
+4. Para testar com material autorizado, use [Criar](/#criar), aprove os retratos e a capa, gere as duas cenas e clique em **Escolher formato e comprar**. Use **Preencher comprador de teste**. Guarde o código. Em modo local, somente o administrador pode clicar em **Confirmar teste** em [Produção](/#/admin/production) para esses pedidos. Isso consome créditos quando a IA está configurada. Acompanhe o resultado na estante. O atalho manual da E4 continua disponível para provas sem pedido.
+5. Em [Configurações](/#/admin/settings), o administrador pode ajustar os preços, parcelamento, cupons, prazo do lembrete e textos. Há histórico das 12 configurações anteriores. A cotação é refeita no servidor antes da emissão. Um pedido pendente reserva o cupom. A confirmação libera uma única produção por livro. Em **Produção → Uso e consentimento** confira o resumo, os aceites, os eventos e os avisos. O pedido pertence ao registro privado do livro e acompanha sua exclusão e retenção. Use armazenamento persistente e chave estável antes de homologar com dados de clientes.
+
+### Integrações opcionais da E5
+
+O padrão é simulação local. Este código não possui endpoint bancário de produção. Para homologação externa, configure as três variáveis de servidor em um ambiente de teste separado. A configuração parcial bloqueia a emissão. Use credenciais de teste da conta aprovada.
+
+| Variável | Uso |
+| --- | --- |
+| `ASAAS_SANDBOX_KEY` | Chave restrita ao sandbox do Asaas |
+| `ASAAS_WEBHOOK_TOKEN` | Segredo aleatório com pelo menos 24 caracteres, igual ao do webhook |
+| `WHIZPIC_PUBLIC_ORIGIN` | Origem pública HTTPS sem barra final |
+| `WHIZPIC_TEST_NOTIFY_URL` e `WHIZPIC_TEST_NOTIFY_TOKEN` | Destino HTTPS de homologação e token do receptor de avisos, opcionais |
+
+Cadastre o webhook de eventos de cobranças em `POST /api/asaas/events` com o cabeçalho `asaas-access-token`. O servidor consulta o sandbox, confere vínculo, método, soma e situação. A página de retorno nunca libera um livro. Para cartão, o preenchimento ocorre no checkout hospedado pelo Asaas. Não envie número de cartão ou código de segurança ao WhizPic. Em caso de resposta perdida, o reconciliador pesquisa pela referência antes de expirar a tentativa. Pagamentos sem confirmação permanecem bloqueados.
+
+Sem receptor, os avisos ficam registrados como simulações. O receptor de homologação deve aceitar POST JSON com `channel`, `kind`, `to`, `text`, `order` e `environment=test`, validar Bearer, deduplicar pela chave `Idempotency-Key` e responder 2xx. Use somente destinatários de teste. O agendador tenta até cinco vezes por canal, envia lembrete apenas mediante opção expressa e o cancela após confirmação. Não há canal público de atendimento configurado.
+
+Rode `npm test` e `npm run test:e2e -- --timeout=85000`. A suíte simula IA, resposta do ViaCEP, Asaas e receptor de avisos. Para homologação externa ainda é preciso exercitar emissão, vencimento, recusa, baixa e parcelamento na conta autorizada, conferir os eventos e comprovar a chegada dos avisos. Preços, fretes, condições e documentos comerciais definitivos dependem de aprovação.
 
 ## E4 · Catálogo e livro completo em homologação
 
@@ -69,7 +94,7 @@ O painel administrativo registra sessões do estúdio e resultados das tarefas d
 - O rascunho fica na estante privada e tem um identificador associado ao e-mail dentro daquela estante. Para transferir o acesso use **Meus livros → Acessar em outro aparelho**. Por segurança, digitar o mesmo e-mail em um navegador vazio não abre as fotos de outra pessoa. Não há verificação de e-mail ou envio de mensagens. O canal público de atendimento por WhatsApp fica para outra etapa.
 - Cada aprovação de rosto é salva por versão. Ao refazer um retrato, confirme a versão nova. **Trocar foto desta prévia** substitui o conteúdo sob o mesmo identificador quando uma nova geração é aceita. Refaça as aprovações antes de prosseguir. Alterações simultâneas desatualizadas são recusadas.
 - Em **Administração → Produção**, configure de 1 a 10 gerações por prévia. O padrão do piloto é 3. A primeira geração, cada troca reenviada e cada pedido de refazer um retrato consomem uma unidade. Salvar rascunho, retomar, aprovar capa, gerar as duas páginas e repetir automaticamente uma etapa não consomem esse saldo. A cota horária do motor é separada. Iniciar outro livro cria outra prévia.
-- O checkout continua demonstrativo. Edição e aceite do livro completo, pedidos, pagamento e PDF final dependem das próximas etapas. Nos testes automatizados, as imagens das personagens são exemplos e o motor é simulado. Confirme semelhança, nomes e custo em homologação com material autorizado.
+- O checkout das prévias personalizadas segue a E5. A cobrança real permanece desativada. Nos testes automatizados, as imagens das personagens são exemplos e o motor é simulado. Confirme semelhança, nomes e custo em homologação com material autorizado.
 
 ## E2 · Dados, fila e segurança
 

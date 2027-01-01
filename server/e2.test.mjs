@@ -1,3 +1,4 @@
+import sharp from "sharp";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile, writeFile, readdir } from "node:fs/promises";
@@ -91,14 +92,23 @@ async function pilot(t, opts = {}) {
   });
   await srv.storageReady;
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
-  cleanup(t, () => new Promise((r) => srv.close(r)));
+  cleanup(t, async () => {
+    await new Promise((r) => srv.close(r));
+    await srv.flushOperations();
+  });
   const origin = "http://127.0.0.1:" + srv.address().port;
   const client = () => {
     let cookie = "";
-    return async (path, body, method = body ? "POST" : "GET", status = 200) => {
+    return async (
+      path,
+      body,
+      method = body ? "POST" : "GET",
+      status = 200,
+      extra = {},
+    ) => {
       const res = await fetch(origin + path, {
         method,
-        headers: { cookie, "content-type": "application/json" },
+        headers: { ...extra, cookie, "content-type": "application/json" },
         body: body ? JSON.stringify(body) : undefined,
       });
       const value = res.headers.get("content-type").includes("json")
@@ -114,7 +124,7 @@ async function pilot(t, opts = {}) {
       return value;
     };
   };
-  return { client, directory, url };
+  return { client, directory, url, tick: srv.runShopTasks };
 }
 
 test("E2 • conta por contato, acesso privado em dois aparelhos, links, PDF e revogação", async (t) => {
@@ -708,3 +718,448 @@ for (const custom of [false, true])
       }
     },
   );
+
+const shopPath = "/api/admin/shop";
+const saleInput = {
+  generation: 1,
+  format: "pdf",
+  copies: 1,
+  method: "pix",
+  coupon: "MAGIA10",
+  buyer: {
+    name: "Maria Teste",
+    email: "comprador@example.org",
+    cpf: "52998224725",
+    phone: "11987654321",
+  },
+  terms: "checkout-e5-1",
+  accepted: true,
+  cancellation: true,
+};
+async function startSale(t, commerce = {}) {
+  let calls = 0;
+  const small =
+    "data:image/jpeg;base64," +
+    (
+      await sharp(Buffer.from(image.split(",")[1], "base64"))
+        .resize(96)
+        .jpeg()
+        .toBuffer()
+    ).toString("base64");
+  const { client, tick } = await pilot(t, {
+    commerce,
+    engine: {
+      ...engine,
+      portrait: async () => small,
+      illustration: async () => {
+        calls++;
+        return { ...(await engine.illustration()), image: small };
+      },
+    },
+  });
+  const user = client(),
+    admin = client(),
+    other = client();
+  await user("/api/pilot/status");
+  await other("/api/pilot/status");
+  await admin("/api/admin/session", { code: "local-only-admin" });
+  const { id } = await user("/api/pilot/book", input, "POST", 202);
+  const path = "/api/pilot/jobs/" + id,
+    shop = "/api/shop/" + id + "/";
+  const stage = (state) =>
+    poll(
+      () => user(path),
+      (j) => j.state === state,
+    );
+  const { portraits } = await stage("portraits");
+  await user(
+    path + "/cover",
+    { versions: portraits.map((p) => p.version) },
+    "POST",
+    202,
+  );
+  await stage("cover");
+  await user(path + "/pages", { approved: true }, "POST", 202);
+  await stage("done");
+  const call = (endpoint, data = {}, status = 200) =>
+    user(shop + endpoint, { generation: 1, ...data }, "POST", status);
+  const checkout = async (details = saleInput) => ({
+    ...details,
+    signature: (await call("quote", details)).signature,
+  });
+  await call("start");
+  return {
+    id,
+    stage,
+    shop,
+    user,
+    admin,
+    other,
+    call,
+    checkout,
+    tick,
+    calls: () => calls,
+  };
+}
+test("E5 • preço, versão, CPF, aceite, titular e pagamento restringem a produção", async (t) => {
+  let now = Date.now();
+  const { id, stage, shop, user, admin, other, call, checkout, tick, calls } =
+    await startSale(t, { clock: () => now });
+  await other(shop + "start", { generation: 1 }, "POST", 404);
+  await user(shopPath, null, "GET", 401);
+  await call("quote", { ...saleInput, generation: 0 }, 409);
+  const data = await checkout();
+  for (const change of [
+    { accepted: false },
+    { cancellation: false },
+    { terms: "old" },
+    { buyer: { ...data.buyer, cpf: "11111111111" } },
+    { copies: 2 },
+    { coupon: "vencido" },
+    { method: "credit", installments: 12 },
+  ])
+    await call("pay", { ...data, ...change }, 400);
+  await call("pay", { ...data, coupon: "" }, 409);
+  const config = await admin(shopPath);
+  const update = {
+    ...config,
+    action: "settings",
+    coupons: [{ ...config.coupons[0], limit: 1 }],
+  };
+  await admin(
+    shopPath,
+    { ...update, coupons: [...update.coupons, ...update.coupons] },
+    "POST",
+    400,
+  );
+  await admin(shopPath, update);
+  await admin(shopPath, update, "POST", 409);
+  await call("pay", data, 409);
+  const current = await checkout();
+  const pending = await call("pay", { ...current, total: 1 });
+  assert.equal(pending.status, "pending");
+  assert.equal(pending.quote.total, 3510);
+  assert.match(pending.qr, /^data:image\/png/);
+  assert.equal(pending.buyer, undefined);
+  assert.equal((await call("pay", current)).ref, pending.ref);
+  await call("quote", current, 409);
+  await call("simulate", { action: "paid", ref: pending.ref }, 403);
+  await admin("/api/admin/queue", { action: "full", id }, "POST", 409);
+  now += 31 * 60000;
+  await tick();
+  assert.equal((await call("status")).order.status, "expired");
+  await call("pay", current, 409);
+  const second = await call("pay", await checkout());
+  assert.notEqual(second.ref, pending.ref);
+  await admin(shopPath, { action: "paid", id, ref: pending.ref }, "POST", 409);
+  for (const action of ["paid", "paid", "declined"])
+    assert.equal(
+      (await admin(shopPath, { action, id, ref: second.ref })).status,
+      "paid",
+    );
+  assert.equal((await stage("complete")).result.pages.length, 12);
+  assert.equal(calls(), 13);
+  const book = "/api/family/books/" + id;
+  await user((await user(book + "/print", {})).url, null, "GET", 404);
+  await tick();
+  const report = await admin("/api/admin/queue", { id, action: "report" });
+  assert.equal(report.order.accepted.version, data.terms);
+  assert.ok(report.notifications["confirmation-email"].simulation);
+  assert.equal(
+    report.order.history.filter((h) => h.status === "paid").length,
+    1,
+  );
+});
+test("E5 • dois exemplares, CEP, entrega, cupom e lembretes autorizados", async (t) => {
+  let now = Date.now() + 100;
+  const notices = [];
+  const { admin, call, checkout, tick, id } = await startSale(t, {
+    clock: () => now,
+    relay: "https://test.invalid",
+    relayToken: "test",
+    request: async (url, options) => {
+      if (url.includes("viacep"))
+        return Response.json({
+          logradouro: "Rua Teste",
+          bairro: "Teste",
+          localidade: "São Paulo",
+          uf: "SP",
+        });
+      notices.push({
+        ...JSON.parse(options.body),
+        key: options.headers["Idempotency-Key"],
+      });
+      return new Response("", { status: notices.length === 1 ? 503 : 200 });
+    },
+  });
+  await call("cep", { cep: "abc" }, 400);
+  assert.equal((await call("cep", { cep: "01001-000" })).state, "SP");
+  const data = await checkout({
+    ...saleInput,
+    format: "soft",
+    copies: 2,
+    cep: "01001000",
+    delivery: "express",
+    method: "boleto",
+  });
+  await call("pay", data, 400);
+  await call("reminder", { channel: "both" });
+  now += day + 1;
+  await tick();
+  assert.deepEqual(
+    notices.map((n) => n.channel),
+    ["email", "whatsapp"],
+  );
+  now += 3 * 60000;
+  await tick();
+  assert.equal(notices[2].key, notices[0].key);
+  await tick();
+  assert.equal(notices.length, 3);
+  const order = await call(
+    "pay",
+    await checkout({
+      ...data,
+      address: {
+        street: "Rua Teste",
+        number: "12",
+        district: "Sé",
+        city: "São Paulo",
+        state: "SP",
+      },
+    }),
+  );
+  assert.equal(order.quote.total, 19072);
+  assert.equal(order.quote.freight, 2890);
+  assert.equal(order.quote.discount, 1798);
+  await admin(shopPath, { id, action: "declined", ref: order.ref });
+  assert.equal((await call("status")).state, "done");
+});
+const secret = "token-de-teste-para-webhook";
+for (const method of ["pix", "credit", "boleto"])
+  test(
+    "E5 • Asaas simulado • " +
+      method +
+      " • conciliação, duplicatas e eventos fora de ordem",
+    async (t) => {
+      let ref,
+        status = "PENDING",
+        total = 35.1,
+        creates = 0;
+      const payment = () => ({
+        id: "pay1",
+        customer: "test",
+        billingType: { pix: "PIX", credit: "CREDIT_CARD", boleto: "BOLETO" }[
+          method
+        ],
+        externalReference: ref,
+        checkoutSession: "sess",
+        bankSlipUrl: "https://sandbox.asaas.com/test",
+        status,
+        value: method === "credit" ? total / 3 : total,
+        ...(method === "credit" ? { installment: "plan" } : {}),
+      });
+      const request = async (url, options) => {
+        assert.ok(url.startsWith("https://api-sandbox.asaas.com/v3/"));
+        const path = url.split("v3/")[1];
+        const data = JSON.parse(options.body || "{}");
+        if (path === "customers") return Response.json({ id: "test" });
+        if (path === "payments" || path === "checkouts") {
+          ref = data.externalReference;
+          creates++;
+          if (path === "checkouts") {
+            assert.equal(data.installment.maxInstallmentCount, 3);
+            assert.match(data.items[0].imageBase64, /^iVBOR/);
+            return Response.json({ id: "sess" });
+          }
+          return Response.json(payment());
+        }
+        if (path === "payments/pay1/pixQrCode")
+          return Response.json({ payload: "pix-copia", encodedImage: "QR" });
+        if (path === "payments/pay1/identificationField")
+          return Response.json({ identificationField: "boleto-teste" });
+        if (path === "payments/pay1") return Response.json(payment());
+        if (path === "installments/plan/payments")
+          return Response.json({
+            data: [1, 2, 3].map((i) => ({ ...payment(), id: "pay" + i })),
+          });
+        throw Error("Rota inesperada " + path);
+      };
+      const { id, admin, stage, other, call, checkout, calls, tick } =
+        await startSale(t, {
+          request,
+          key: "sandbox",
+          secret,
+          origin: "https://test.invalid",
+        });
+      await call("reminder", { channel: "both" });
+      const details = await checkout({ ...saleInput, method, installments: 3 });
+      const o = await call("pay", details);
+      assert.equal(o.status, "pending");
+      assert.equal(ref, o.ref);
+      assert.equal((await call("pay", details)).ref, o.ref);
+      assert.equal(creates, 1);
+      if (method === "credit") assert.match(o.url, /sandbox.asaas.com/);
+      else
+        assert.equal(o.copy, method === "pix" ? "pix-copia" : "boleto-teste");
+      await admin(shopPath, { action: "paid", ref, id }, "POST", 403);
+      const webhook = (event, code = 200, token = secret) =>
+        other(
+          "/api/asaas/events",
+          {
+            event,
+            payment: {
+              ...payment(),
+              externalReference: method === "credit" ? undefined : ref,
+              status: "RECEIVED",
+            },
+          },
+          "POST",
+          code,
+          { "asaas-access-token": token },
+        );
+      await webhook("PAYMENT_RECEIVED", 401, "wrong");
+      await webhook("PAYMENT_RECEIVED");
+      assert.equal((await call("status")).order.status, "pending");
+      status = "CONFIRMED";
+      total = 30;
+      await webhook("PAYMENT_CONFIRMED", 409);
+      assert.equal(calls(), 3);
+      total = 35.1;
+      await Promise.all([
+        webhook("PAYMENT_CONFIRMED"),
+        webhook("PAYMENT_CONFIRMED"),
+      ]);
+      await webhook("PAYMENT_OVERDUE");
+      await stage("complete");
+      await tick();
+      assert.equal((await call("status")).order.status, "paid");
+      assert.equal(calls(), 13);
+      const report = await admin("/api/admin/queue", { id, action: "report" });
+      assert.equal(report.notifications["reminder-email"], undefined);
+      assert.ok(report.notifications["confirmation-whatsapp"].done);
+    },
+  );
+test("E5 • demonstração isolada, PDF, nova compra e revogação", async (t) => {
+  const { client } = await pilot(t, { engine: null });
+  const user = client(),
+    other = client();
+  const demo = () => user("/api/shop/demo", {});
+  const { bookId: id } = await demo();
+  assert.equal((await demo()).bookId, id);
+  const path = "/api/shop/" + id + "/";
+  const data = {
+    ...saleInput,
+    signature: (await user(path + "quote", saleInput)).signature,
+  };
+  const { ref } = await user(path + "pay", data);
+  const simulated = { generation: 1, action: "paid", ref };
+  await other("/api/shop/demo", {});
+  await other(path + "simulate", simulated, "POST", 404);
+  await user(path + "simulate", simulated);
+  const book = "/api/family/books/" + id;
+  const { url } = await user(book + "/pdf", {});
+  assert.equal((await user(url)).subarray(0, 4).toString(), "%PDF");
+  assert.notEqual((await demo()).bookId, id);
+  await user(book, null, "DELETE");
+  await user(url, null, "GET", 404);
+});
+test("E5 • tentativa interrompida consulta a referência e não repete a cobrança", async (t) => {
+  let now = Date.now(),
+    attempts = 0,
+    ref;
+  const request = async (url, options) => {
+    if (url.endsWith("/customers")) return Response.json({ id: "customer" });
+    if (url.endsWith("/payments")) {
+      ref = JSON.parse(options.body).externalReference;
+      attempts++;
+      throw Error("timeout");
+    }
+    assert.ok(url.endsWith("?externalReference=" + ref));
+    return Response.json({
+      data: [
+        {
+          id: "pay",
+          billingType: "PIX",
+          status: "RECEIVED",
+          value: 35.1,
+          externalReference: ref,
+        },
+      ],
+    });
+  };
+  const { stage, call, checkout, tick, calls } = await startSale(t, {
+    request,
+    clock: () => now,
+    key: "sandbox",
+    secret,
+    origin: "https://test.invalid",
+  });
+  const details = await checkout();
+  for (let n = 0; n < 2; n++)
+    assert.equal((await call("pay", details)).status, "checking");
+  now += 65000;
+  await tick();
+  await stage("complete");
+  assert.equal(attempts, 1);
+  assert.equal(calls(), 13);
+});
+
+test("E5 • reinício do servidor preserva o pedido pendente e a confirmação privada", async (t) => {
+  const dataDirectory = await workspace(t);
+  const databaseURL = await schema(t);
+  let cookie = "";
+  async function sessionWithServer(fn) {
+    const server = createPilotServer({
+      dataDirectory,
+      databaseURL,
+      dataKey: key,
+      studioSessions: true,
+    });
+    await server.storageReady;
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const post = async (path, body) => {
+      const response = await fetch(
+        "http://127.0.0.1:" + server.address().port + "/api/shop/" + path,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie },
+          body: JSON.stringify(body),
+        },
+      );
+      assert.equal(response.status, 200, path);
+      if (response.headers.has("set-cookie"))
+        cookie = response.headers.get("set-cookie").split(";")[0];
+      return response.json();
+    };
+    try {
+      return await fn(post);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }
+  const first = await sessionWithServer(async (post) => {
+    const { bookId } = await post("demo", {});
+    const { signature } = await post(bookId + "/quote", saleInput);
+    return post(bookId + "/pay", { ...saleInput, signature });
+  });
+  await sessionWithServer(async (post) => {
+    const { order } = await post(first.id + "/start", { generation: 1 });
+    assert.equal(order.ref, first.ref);
+    assert.equal(order.status, "pending");
+    assert.equal(order.copy, first.copy);
+    await post(first.id + "/simulate", {
+      generation: 1,
+      ref: first.ref,
+      action: "paid",
+    });
+  });
+  await sessionWithServer(async (post) => {
+    const { order, state } = await post(first.id + "/status", {
+      generation: 1,
+    });
+    assert.equal(state, "complete");
+    assert.equal(order.ref, first.ref);
+    assert.equal(order.status, "paid");
+    assert.equal(order.copy, undefined);
+  });
+});

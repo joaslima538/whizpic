@@ -13,6 +13,7 @@ import {stat} from 'node:fs/promises';
 import {resolve, extname, sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createEngine,PilotError,validatePreview} from './engine.mjs';
+import {createSales} from './sales.mjs';
 import {author} from './editions.mjs';
 import {createCatalog} from './catalog.mjs';
 import {createOperations} from './operations.mjs';
@@ -47,7 +48,7 @@ async function readBody(req,limit=8*1024*1024) {
   catch { throw new PilotError('Os dados enviados não puderam ser lidos.'); }
 }
 
-export function createPilotServer({accessCode, engine, root = resolve('dist'), hourlyLimit = 36, adminCode=accessCode, dataDirectory=resolve('data'), studioSessions=false, persistentData=false,adminAccounts,databaseURL,dataKey,backupDirectory,retryDelay} = {}) {
+export function createPilotServer({accessCode, engine, root = resolve('dist'), hourlyLimit = 36, adminCode=accessCode, dataDirectory=resolve('data'), studioSessions=false, persistentData=false,adminAccounts,databaseURL,dataKey,backupDirectory,retryDelay,commerce} = {}) {
   if([dataDirectory,backupDirectory].filter(Boolean).some(dir=>resolve(dir)===resolve(root)||resolve(dir).startsWith(resolve(root)+sep)))throw Error("Dados privados fora da pasta pública.");
   const db=createVault({directory:dataDirectory,key:dataKey,url:databaseURL});
   const verifyAccount=createAccounts(adminAccounts,accessCode,adminCode);
@@ -67,9 +68,10 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
     starts.push(...Array(units).fill(Date.now()));
     return ()=>{running--;};
   }
-  const queue=createQueue({db,engine,catalog,log,reserve,retryDelay});
+  const queue=createQueue({db,engine,catalog,log,reserve,retryDelay,onPreview:id=>sales.schedule(id)});
+  const sales=createSales({db,queue,commerce,readBody,json});
   const backup=createBackup(db,dataDirectory,backupDirectory);
-  const family=createFamily({backup,db,queue,session,startSession,readBody,json,persistentData});
+  const family=createFamily({onErase:sales.onErase,backup,db,queue,session,startSession,readBody,json,persistentData});
   const maintenance=setInterval(()=>family.clean().catch(()=>console.error("Falha na retenção.")),3600000).unref();
   const proofs=createProofs(dataDirectory,engine,()=>{
     if (!engine) throw new PilotError('Configure o motor de geração antes de iniciar a prova.',503);
@@ -135,6 +137,7 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       if(req.method!=='GET'||path.startsWith('/api/admin/proofs/'))await db.audit(account.user,req.method+' '+path.split('/').slice(0,4).join('/'));
       if(account.role!=='admin'&&path==='/api/admin/dashboard')return json(res,200,{role:account.role,days:7,users:[],jobs:[],books:[],series:[],running,hourlyLimit});
     }
+    if(path==='/api/admin/shop')return sales.admin(req,res,account.user);
     if(path==='/api/admin/editions'&&req.method==='POST'){
       const input=await readBody(req,20000000);
       if(input?.action==='load'){
@@ -344,6 +347,11 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
       const pathname = new URL(req.url,'http://localhost').pathname;
       if(req.method==="GET"&&legal(pathname,res))return;
       if(pathname.startsWith('/api/')||pathname==='/healthz')await db.ready;
+      if(pathname==='/api/asaas/events'&&req.method==='POST')return await sales.webhook(req,res);
+      if(pathname.startsWith('/api/shop/')){
+        const guest=session(req,'guest')||(pathname==='/api/shop/demo'&&req.method==='POST'?startSession(req,res,'guest'):'');
+        return await sales.checkout(req,res,pathname,await family.owner(guest));
+      }
       if(pathname.startsWith('/api/family/'))return await family.handle(req,res,pathname);
       if (pathname === '/healthz' && req.method === 'GET') return json(res,200,{ok:true});
       if (pathname==='/api/studio/access' && req.method==='POST' && studioSessions) {
@@ -397,7 +405,9 @@ export function createPilotServer({accessCode, engine, root = resolve('dist'), h
   });
   server.storageReady=db.ready.then(async()=>{await family.clean();await proofs.restore();backup.start();void queue.wake()});
   server.storageReady.catch(()=>console.error('Falha ao preparar o armazenamento privado.'));
-  server.on('close',()=>{queue.stop();proofs.stop();backup.stop();clearInterval(maintenance);void db.close();clearInterval(cleanup);clearInterval(proofCleanup);});
+  server.on('close',()=>{sales.stop();queue.stop();proofs.stop();backup.stop();clearInterval(maintenance);void db.close();clearInterval(cleanup);clearInterval(proofCleanup);});
+  server.runShopTasks=sales.tick;
+  server.flushOperations=operations.flush;
   return server;
 }
 
@@ -405,6 +415,8 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   const apiKey=process.env.OPENAI_API_KEY;
   const limit=Number(process.env.PILOT_HOURLY_LIMIT || 36);
   const server=createPilotServer({
+    commerce:{key:process.env.ASAAS_SANDBOX_KEY,secret:process.env.ASAAS_WEBHOOK_TOKEN,origin:process.env.WHIZPIC_PUBLIC_ORIGIN,
+      relay:process.env.WHIZPIC_TEST_NOTIFY_URL,relayToken:process.env.WHIZPIC_TEST_NOTIFY_TOKEN},
     databaseURL:process.env.DATABASE_URL,dataKey:process.env.WHIZPIC_DATA_KEY,backupDirectory:process.env.WHIZPIC_BACKUP_DIR,
     adminAccounts:process.env.WHIZPIC_ADMIN_ACCOUNTS,
     accessCode:process.env.WHIZPIC_PILOT_CODE,adminCode:process.env.WHIZPIC_ADMIN_CODE || process.env.WHIZPIC_PILOT_CODE,

@@ -29,6 +29,7 @@ export function createOperations(directory) {
   }
   return {
     record,
+    flush:()=>queue,
     async report(days) {
       await queue;
       const data=await read();

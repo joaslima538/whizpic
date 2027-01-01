@@ -1,3 +1,4 @@
+import BookCheckout from "./BookCheckout";
 import React, { useState, useRef, useLayoutEffect } from "react";
 import {
   ArrowRight,
@@ -97,6 +98,18 @@ const stages = [
 ];
 
 export default function Checkout({ order, close }) {
+  if (order.bookId)
+    return (
+      <BookCheckout
+        order={order}
+        close={close}
+        methods={methods}
+        Options={Options}
+      />
+    );
+  return <SampleCheckout order={order} close={close} />;
+}
+function SampleCheckout({ order, close }) {
   const titleRef = useRef();
   const [step, go] = useState(0);
   const [input, type] = useState(order.name || "");

@@ -1,6 +1,34 @@
 // Keep past notices in the repository to resolve consent receipts by version.
 export const currentVersion = "piloto-2";
 const documents = {
+  "checkout-e5-1": {
+    termos: [
+      "Termos da compra de teste",
+      [
+        "Ambiente de homologação",
+        "Use apenas dados fictícios e documentos de teste válidos. O pedido é uma demonstração, sem cobrança de dinheiro, impressão ou entrega. Os preços e prazos são de teste.",
+      ],
+      [
+        "Dados do pedido",
+        "O pedido e os aceites ficam vinculados à estante privada do responsável. No sandbox, os dados necessários para emitir a cobrança são enviados ao Asaas. O cartão é preenchido apenas no ambiente do Asaas. A consulta de endereço informa o CEP ao ViaCEP.",
+      ],
+      [
+        "Avisos",
+        "A confirmação e um lembrete opcional usam apenas os canais de teste configurados. Você pode desativar o lembrete no checkout. A exclusão do livro remove o pedido local e interrompe os avisos.",
+      ],
+    ],
+    cancelamento: [
+      "Política de cancelamento do teste",
+      [
+        "Antes de confirmar",
+        "É possível voltar à prévia sem emitir uma cobrança. Solicitações pendentes não iniciam a criação do livro completo.",
+      ],
+      [
+        "Depois da solicitação",
+        "Não existe débito real ou valor a reembolsar no piloto. Para encerrar o teste, apague o livro na estante. Dados já enviados ao sandbox estão sujeitos às regras do provedor.",
+      ],
+    ],
+  },
   "piloto-2": {
     termos: [
       "Termos de uso do piloto",
@@ -43,7 +71,9 @@ const documents = {
   },
 };
 export function legal(path, res) {
-  const match = /^\/(termos|privacidade)(?:\/([a-z0-9-]+))?$/.exec(path);
+  const match = /^\/(termos|privacidade|cancelamento)(?:\/([a-z0-9-]+))?$/.exec(
+    path,
+  );
   if (!match) return false;
   const version = match[2] || currentVersion;
   const doc = documents[version]?.[match[1]];

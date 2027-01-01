@@ -1,3 +1,4 @@
+import {mountShop} from "./shop.js";
 import {mountEditions} from "./editions.js";
 import {mountQueue} from "./queue.js";
 import {mountProofs} from './proofs.js';
@@ -146,6 +147,7 @@ export async function adminView(site,key,escape,mount,leave) {
       <div><dt>Tarefas em andamento</dt><dd>${data.running}</dd></div><div><dt>Limite global por hora</dt><dd>${data.hourlyLimit}</dd></div>
       <div><dt>Armazenamento do catálogo</dt><dd>${escape(data.storage)}</dd></div></dl>
       <p>Credenciais e limites são configurados no servidor do Render.</p></section>`;
+    if(key==='settings')void mountShop(host,escape);
     if(key==='production'||key==='settings')void mountQueue(host,data.role,escape);
   }
   async function refresh({background=false,afterMutation=false}={}) {

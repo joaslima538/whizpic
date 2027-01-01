@@ -111,6 +111,7 @@ test("Minha estante continua após fechar a aba e em outro aparelho, com PDF pri
     });
     await p.getByLabel("Reconheço o rosto").check();
     await expect(p.locator(".volumeCheck fieldset")).toBeEnabled();
+    await expect(p.getByLabel("Reconheço o rosto")).toBeChecked();
     await p.getByText("Voltar à capa").click();
     await expect(p.getByLabel("Folhear livro")).toHaveValue("0");
     await p.getByText("Comparar com a arte da coleção").click();

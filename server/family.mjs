@@ -56,6 +56,7 @@ export function createFamily({
   session,
   startSession,
   persistentData,
+  onErase,
   backup,
 }) {
   const device = (id) => "device:" + db.derive("device:" + id);
@@ -95,6 +96,9 @@ export function createFamily({
     await backup?.tombstone(bookId(id));
     await db.audit("titular", "exclusao", id);
     await db.remove(row.id, user);
+    await onErase?.(row.body);
+    await backup?.tombstone("watch:" + id);
+    await db.remove("watch:" + id, "");
     if (
       !(
         await db.query(
@@ -119,6 +123,9 @@ export function createFamily({
     for (const row of expired) {
       if (row.kind === "book") {
         queue.cancel(row.id.slice(5));
+        const expiredBook = await db.get(row.id);
+        if (expiredBook) await onErase?.(expiredBook.body);
+        await db.remove("watch:" + row.id.slice(5), "");
         await backup?.tombstone(row.id);
         await db.audit("sistema", "exclusao", row.id.slice(5));
       }
@@ -163,7 +170,20 @@ export function createFamily({
         state: j.state,
         pageCount: j.result?.pages.length || 0,
         full: j.full,
-        eligible: !!j.result?.names,
+        demo: j.demo,
+        eligible:
+          !j.demo &&
+          !!j.result?.names &&
+          (!j.order || j.order.status === "paid"),
+        payment: j.order && {
+          status: j.order.status,
+          total: j.order.quote.total,
+          format: j.order.quote.format,
+          method: j.order.quote.method,
+          copies: j.order.quote.copies,
+          mode: j.order.mode,
+          ref: j.order.ref,
+        },
         expires: row.expires,
         delivered: j.delivered,
         purged: j.purged,
@@ -184,6 +204,7 @@ export function createFamily({
                     };
                   })
                 : undefined,
+              notifications: (await db.get("watch:" + j.id))?.body,
               account: (j.account || row.owner).slice(0, 12),
               calls: j.usage.length,
               cents: j.cents,
@@ -192,7 +213,9 @@ export function createFamily({
             }
           : {
               ...info,
-              name: j.book?.brief.characters[0].name,
+              name:
+                j.book?.brief.characters[0]?.name ||
+                (j.demo ? "Lia" : undefined),
               title: j.result?.title || "Minha aventura",
               story: j.book?.story,
               hasCover: Boolean(j.result?.cover),
@@ -272,7 +295,7 @@ export function createFamily({
         403,
       );
       requireValue(
-        j.state === "complete" && !j.delivered,
+        j.state === "complete" && !j.demo && !j.delivered,
         "Livro incompleto ou entrega já registrada.",
         409,
       );
@@ -301,6 +324,16 @@ export function createFamily({
         id: j.id,
         guide: j.guide,
         editorial: j.book?.editorialVersion,
+        order: j.order && {
+          quote: j.order.quote,
+          status: j.order.status,
+          history: j.order.history,
+          accepted: j.order.accepted,
+          paidAt: j.order.paidAt,
+          mode: j.order.mode,
+          gatewayId: j.order.gatewayId,
+        },
+        notifications: (await db.get("watch:" + j.id))?.body,
         edition: j.book?.edition?.version,
         checks: j.book?.checks,
         assessment: j.assessment,
@@ -475,6 +508,7 @@ export function createFamily({
       const b = j.book;
       return send({
         story: b?.story,
+        demo: j.demo,
         edition: b?.edition?.version,
         dedication: b?.dedication || j.result?.dedication,
         characters: b?.brief.characters || [],
@@ -491,6 +525,7 @@ export function createFamily({
         resume: ["draft", "failed"].includes(j.state) ? undefined : id,
         state: j.state,
         contact: j.receipt,
+        reminder: j.reminder,
       });
     }
     if (asset === "cover" && j.result?.cover) {
@@ -501,6 +536,8 @@ export function createFamily({
       });
       return res.end(Buffer.from(j.result.cover.split(",")[1], "base64"));
     }
+    if (asset === "print" && j.order?.quote.format === "pdf")
+      throw unavailable();
     if (["pdf", "print"].includes(asset) && j.state === "complete") {
       const file = await volumePDF(j.result, asset === "print");
       res.writeHead(200, {

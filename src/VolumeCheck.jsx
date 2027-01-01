@@ -22,6 +22,7 @@ export default function VolumeCheck({
     fail("");
     try {
       const next = values.map((v, i) => (i === index ? !v : v));
+      set({ ...marks, [key]: next });
       set(
         await platformAPI("family/books/" + id + "/review", {
           method: "POST",
@@ -29,6 +30,7 @@ export default function VolumeCheck({
         }),
       );
     } catch {
+      set(marks);
       fail("Não foi possível salvar. Reabra o livro e confira a avaliação.");
     } finally {
       wait(false);

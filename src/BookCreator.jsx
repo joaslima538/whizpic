@@ -233,6 +233,7 @@ export default function BookCreator({
       ...restored[0],
     }),
     [others, add] = useState(restored.slice(1));
+  const [reminder, remind] = useState(initial.reminder || "off");
   const [guide, setGuide] = useState(initial.guide || emptyGuide);
   const [balance, setBalance] = useState({
     generation: initial.generation || 0,
@@ -306,6 +307,7 @@ export default function BookCreator({
   const payload = {
     story,
     dedication,
+    reminder,
     edition: selected?.version,
     idea: custom ? idea : undefined,
     guide: custom ? guide : undefined,
@@ -454,6 +456,7 @@ export default function BookCreator({
           limit: response.limit,
           delivered: response.delivered,
           full: response.full,
+          ordered: response.ordered,
           assessment: response.assessment,
           state: response.state,
         });
@@ -967,6 +970,22 @@ export default function BookCreator({
                     os dados podem ser apagados em uma republicação.
                   </small>
                 </fieldset>
+                <label>
+                  Lembrete da prévia (opcional)
+                  <select
+                    value={reminder}
+                    onChange={(e) => remind(e.target.value)}
+                  >
+                    <option value="off">Não quero receber</option>
+                    <option value="email">Por e-mail</option>
+                    <option value="whatsapp">Por WhatsApp</option>
+                    <option value="both">E-mail e WhatsApp</option>
+                  </select>
+                  <small>
+                    Se eu não concluir o pedido, autorizo um lembrete pelos
+                    canais escolhidos. Avisos em teste.
+                  </small>
+                </label>
                 <label className="permission">
                   <input
                     type="checkbox"
@@ -1102,7 +1121,7 @@ export default function BookCreator({
                         />
                       )}
                     {balance.state === "complete" && (
-                      <p>Leia a dedicatória e baixe os PDFs em Meus livros.</p>
+                      <p>Leia a dedicatória e baixe o livro em Meus livros.</p>
                     )}
                     <button className="text" onClick={library}>
                       <BookOpen size={17} /> Abrir Meus livros
@@ -1121,9 +1140,21 @@ export default function BookCreator({
                     </p>
                     <button
                       className="primary"
-                      onClick={() => checkout({ ...book, composed: true })}
+                      onClick={() =>
+                        checkout({
+                          ...book,
+                          composed: true,
+                          bookId: job.current,
+                          demo: initial.demo,
+                          contact,
+                          library,
+                        })
+                      }
                     >
-                      Simular pedido <ArrowRight size={18} />
+                      {balance.ordered
+                        ? "Consultar pedido"
+                        : "Escolher formato e comprar"}{" "}
+                      <ArrowRight size={18} />
                     </button>
                     <button className="text" onClick={library}>
                       <BookOpen size={17} /> Abrir Meus livros
@@ -1148,7 +1179,8 @@ export default function BookCreator({
             {!pending &&
               balance.generation > 0 &&
               !balance.delivered &&
-              !balance.full && (
+              !balance.full &&
+              !balance.ordered && (
                 <div className="makerBalance">
                   <small>
                     {remaining

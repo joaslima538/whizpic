@@ -105,6 +105,7 @@ export default function FamilyShelf({ create, onCount }) {
           >
             {item.hasCover ? <ShelfCover id={item.id} /> : <BookOpen />}
             <span>
+              {item.demo && "Demonstração · "}
               {item.state === "draft"
                 ? item.story === "custom"
                   ? "Crie do Zero"
@@ -114,21 +115,45 @@ export default function FamilyShelf({ create, onCount }) {
                 {item.name ? "Para " + item.name : "Livro entregue"}
               </small>
             </span>
+            {item.payment && (
+              <small>
+                {
+                  {
+                    paid: "Pagamento de teste confirmado",
+                    pending: "Pagamento pendente",
+                    creating: "Preparando pagamento",
+                    checking: "Conferindo pagamento",
+                    declined: "Recusado",
+                    expired: "Vencido",
+                    cancelled: "Cancelado",
+                  }[item.payment.status]
+                }{" "}
+                ·{" "}
+                {(item.payment.total / 100).toLocaleString("pt-BR", {
+                  style: "currency",
+                  currency: "BRL",
+                })}
+              </small>
+            )}
             <b>{item.delivered ? "Entregue" : labels[item.state]}</b>
           </button>
           <div className="cloudLinks">
             {item.state === "complete" &&
-              ["pdf", "print"].map((asset) => (
-                <button
-                  key={asset}
-                  disabled={busy}
-                  onClick={() =>
-                    act(async () => location.assign(await link(item.id, asset)))
-                  }
-                >
-                  {asset === "pdf" ? "PDF digital" : "PDF para impressão"}
-                </button>
-              ))}
+              (item.payment?.format === "pdf" ? ["pdf"] : ["pdf", "print"]).map(
+                (asset) => (
+                  <button
+                    key={asset}
+                    disabled={busy}
+                    onClick={() =>
+                      act(async () =>
+                        location.assign(await link(item.id, asset)),
+                      )
+                    }
+                  >
+                    {asset === "pdf" ? "PDF digital" : "PDF para impressão"}
+                  </button>
+                ),
+              )}
             {item.state === "done" && (
               <button
                 disabled={busy}

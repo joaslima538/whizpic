@@ -10,6 +10,7 @@ async function visit(page, request) {
   const engine = createEngine("test-only", request);
   const server = createPilotServer({
     studioSessions: true,
+    adminCode: "photo-local-admin",
     engine,
     dataDirectory,
   });
@@ -301,14 +302,18 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e estante priv
     await form.screenshot({ path: testInfo.outputPath("pages.png") });
 
     await expect(form.getByText("Abrir Meus livros")).toBeVisible();
-    await form.getByText("Simular pedido").click();
+    await form.getByText("Escolher formato e comprar").click();
     await expect(page.locator(".checkout .jacket img")).toHaveAttribute(
       "src",
       cover,
     );
-    await page.getByText("Ir para o checkout").click();
-    await page.getByText("Confirmar simulação").click();
-    await page.getByText("Voltar à prévia").click();
+    await page.getByText("PDF digital", { exact: true }).click();
+    await page.getByText("Continuar para pagamento").click();
+    await page.getByText("Preencher comprador de teste").click();
+    await expect(page.getByLabel("CPF", { exact: true })).toHaveValue(
+      "529.982.247-25",
+    );
+    await page.keyboard.press("Escape");
     await expect(form.locator(".makerSpread")).toContainText(
       "Até aquele dia, Luísa",
     );
@@ -321,6 +326,34 @@ test("Livro na landing · foto, aprovação, duas cenas, checkout e estante priv
     await form.getByText("Página 1", { exact: true }).click();
     await expect(form.locator(".makerSpread")).toContainText("Luísa achou");
     expect(edits).toHaveLength(4);
+    await form.getByText("Escolher formato e comprar").click();
+    const checkout = page.locator(".shop");
+    await checkout.getByText("PDF digital", { exact: true }).click();
+    await checkout.getByText("Continuar para pagamento").click();
+    await checkout.getByText("Preencher comprador de teste").click();
+    for (const c of await checkout.getByRole("checkbox").all()) await c.check();
+    await checkout.getByText("Gerar pedido de teste").click();
+    await expect(checkout.getByText("Aguardando pagamento")).toBeVisible();
+    await expect(checkout.getByText("Simular aprovação")).toHaveCount(0);
+    const manager = await page.context().newPage();
+    await manager.goto(new URL("/#/admin/production", page.url()).href);
+    await manager.getByLabel("Código administrativo").fill("photo-local-admin");
+    await manager.getByText("Entrar no painel").click();
+    manager.on("dialog", (d) => d.accept());
+    await manager.getByText("Confirmar teste", { exact: true }).click();
+    await expect(manager.locator(".familyQueue")).toContainText(
+      "Simulação · Confirmado",
+    );
+    await manager.close();
+    await page.bringToFront();
+    await expect(checkout.getByText("Pagamento confirmado!")).toBeVisible({
+      timeout: 16000,
+    });
+    await expect.poll(() => edits.length, { timeout: 30000 }).toBe(14);
+    await checkout.getByText("Abrir Meus livros").click();
+    await expect(page.locator(".cloudOpen")).toContainText(
+      "Pagamento de teste confirmado",
+    );
     expect(errors).toEqual([]);
   } finally {
     await stop();

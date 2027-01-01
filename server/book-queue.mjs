@@ -50,6 +50,7 @@ export function createQueue({
   reserve,
   log,
   retryDelay = 2500,
+  onPreview,
 }) {
   const active = new Map();
   let stopped = false,
@@ -81,6 +82,8 @@ export function createQueue({
         existing.rev === input.revision &&
           !previous.delivered &&
           !previous.full &&
+          !previous.demo &&
+          !previous.order &&
           previous.state !== "running",
         "Este livro mudou. Reabra em Meus livros.",
         409,
@@ -126,6 +129,10 @@ export function createQueue({
         created,
         book,
         receipt,
+        reminder: ["email", "whatsapp", "both"].includes(input.reminder)
+          ? input.reminder
+          : "off",
+        reminderAt: Date.now(),
         // Scope the contact to the private library. An unverified address
         // alone never grants read access or joins two families.
         account: db.derive(JSON.stringify(["email", owner, who.email])),
@@ -173,6 +180,11 @@ export function createQueue({
         j.result?.pages.length >= 2 &&
         j.result.names,
       "Crie e aprove uma prévia de 12 páginas antes de liberar.",
+      409,
+    );
+    requireValue(
+      !j.order || j.order.status === "paid",
+      "O pagamento ainda não foi confirmado.",
       409,
     );
     validateVolume(j.book.plan, j.book.cast);
@@ -289,6 +301,7 @@ export function createQueue({
     return {
       state: j.state,
       full: j.full,
+      ordered: !!j.order || !!j.demo,
       assessment: j.assessment,
       revision: rev,
       generation: used(j),
@@ -422,7 +435,10 @@ export function createQueue({
     }
     if (signal.aborted) return;
     stage.elapsedMs = Date.now() - started;
+    if (j.state === "done") j.previewAt = Date.now();
     await db.put(row);
+    if (j.state === "done" && j.reminder && j.reminder !== "off")
+      await onPreview?.(j.id);
     await log("jobs", { operation, status: stage.status });
   }
   async function wake() {

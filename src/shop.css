@@ -1,0 +1,185 @@
+.shopFormats,
+.shopPair {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.shopPair {
+  grid-template-columns: 1fr 1fr;
+}
+.shopFormats button {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  color: #443371;
+  border: 2px solid #ede7fa;
+  border-radius: 19px;
+  padding: 18px 4px;
+  background: white;
+  font-size: 15px;
+}
+.shopFormats button[aria-pressed="true"] {
+  background: #f4eeff;
+  border-color: #7143ec;
+  color: #5c25d7;
+}
+.shopFormats svg {
+  width: 32px;
+  height: 32px;
+}
+.shop form h2 {
+  font: 400 21px var(--title);
+  margin: 22px 0 14px;
+  display: flex;
+  gap: 10px;
+}
+.shop form label,
+.shopPayment label {
+  min-width: 0;
+  font-weight: 800;
+  display: block;
+  margin-top: 12px;
+}
+.shop .orderOptions label,
+.shop label.shopCheck {
+  display: flex;
+  align-items: center;
+}
+.shop label.shopCheck {
+  font-size: 15px;
+  gap: 12px;
+  cursor: pointer;
+}
+.shop .shopCheck input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  margin: 0;
+  accent-color: #6633dc;
+}
+.shop input,
+.shop select,
+.shop textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 14px;
+  padding: 11px 13px;
+  border: 1px solid #d9d0ee;
+  color: inherit;
+  font: inherit;
+  background: white;
+}
+.shop .orderPanel input:not([type="radio"]),
+.shop select {
+  margin: 6px 0;
+}
+.shop form .shopCheck a {
+  color: #5826b3;
+  text-decoration: underline;
+}
+.shop .orderOptions {
+  margin-top: 12px;
+}
+.shop .orderOptions input {
+  width: 18px;
+  flex: none;
+}
+.shopCode,
+.shopDemo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.shopDemo {
+  flex-wrap: wrap;
+}
+.shopCode .text {
+  flex: none;
+}
+.shop .primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.shopNote {
+  background: #fff3cf;
+  color: #774013;
+  padding: 15px;
+  border-radius: 16px;
+  margin: 14px 0;
+}
+.shopPayment img {
+  display: block;
+  width: 210px;
+  max-width: 100%;
+  margin: auto;
+}
+.shopPayment p {
+  line-height: 1.5;
+  margin: 18px 0;
+}
+.shopPayment textarea {
+  resize: vertical;
+  font: 14px monospace;
+}
+.shop [role="alert"] {
+  color: #ab244d;
+  margin-bottom: 14px;
+}
+.shop .summaryHeading {
+  display: flex;
+  align-items: center;
+}
+@media (min-width: 761px) {
+  .shop .orderSummary {
+    position: sticky;
+    top: 15px;
+  }
+}
+@media (max-width: 420px) {
+  .shopFormats {
+    gap: 6px;
+  }
+  .shopFormats button {
+    font-size: 13px;
+  }
+  .shopPair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shop .orderOptions label {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .shop .orderOptions label span:nth-child(3) {
+    flex: 1;
+    min-width: 90px;
+  }
+}
+.demoShop {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 32px;
+  padding: 38px 6%;
+  background: #f5f0ff;
+  flex-wrap: wrap;
+}
+.demoShop img {
+  width: clamp(135px, 22vw, 230px);
+  border-radius: 16px;
+  transform: rotate(-4deg);
+  box-shadow:
+    -4px 6px #dccaff,
+    -6px 8px #30195c,
+    0 10px 28px #43289d42;
+}
+.demoShop div {
+  max-width: 440px;
+}
+.demoShop h1 {
+  font: 400 clamp(28px, 4vw, 44px)/1.1 var(--title);
+}
+.demoShop p {
+  margin: 16px 0;
+  line-height: 1.5;
+}

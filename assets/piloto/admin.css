@@ -94,3 +94,4 @@
 .editionScene p{overflow-wrap:anywhere}
 .editionScene .btn{margin-top:10px}
 @media(max-width:720px){.editionDesk fieldset,.editionScene{grid-template-columns:minmax(0,1fr)}}
+.shopSettings{margin:18px 0}.shopSettings h3,.shopSettings details{margin:16px 0 10px}.shopFields{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin-bottom:15px}.shopFields label{flex:1 1 140px}.shopSettings label{display:grid;gap:5px;font-size:14px}.shopSettings textarea{min-height:73px;resize:vertical;padding:10px;border:1px solid #d7c6fb;border-radius:12px;font:inherit;margin-bottom:12px}.shopSettings input,.shopSettings textarea{width:100%;min-width:0}.shopSettings pre{white-space:pre-wrap;overflow-wrap:anywhere}

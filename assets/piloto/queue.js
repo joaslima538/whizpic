@@ -60,12 +60,41 @@ export async function mountQueue(host, role, esc) {
           (
             b,
           ) => `<div class="proof-row"><strong>${esc(states[b.state] || b.state)} · ${stamp(b.created)}</strong><p>Livro ${b.id} · ${b.pageCount}/12 páginas</p>
+      ${b.payment ? `<p>${b.demo ? "Exemplo · " : ""}${b.payment.mode === "local" ? "Simulação" : "Asaas Sandbox"} · ${{ paid: "Confirmado", declined: "Recusado", cancelled: "Cancelado", expired: "Vencido", pending: "Aguardando", checking: "Em conferência", creating: "Iniciando" }[b.payment.status]} · ${{ pdf: "PDF", hard: "Capa dura", soft: "Capa comum" }[b.payment.format]} × ${b.payment.copies} · ${{ credit: "Cartão", pix: "Pix", boleto: "Boleto" }[b.payment.method]} · ${money(b.payment.total)}</p>` : ""}
+      ${
+        admin && b.notifications
+          ? Object.entries(b.notifications)
+              .filter(([k]) => /^(reminder|confirmation)-/.test(k))
+              .map(
+                ([k, v]) =>
+                  `<small>${k.startsWith("confirmation") ? "Confirmação" : "Lembrete"} por ${k.endsWith("email") ? "e-mail" : "WhatsApp"} · ${v.simulation ? "simulado" : v.done ? "aceito pelo canal" : "pendente"} </small>`,
+              )
+              .join("")
+          : ""
+      }
       ${b.scores ? `<p>Conferência da família · meta de 11/12 por pessoa</p><p>${b.scores.map((s, i) => "P" + (i + 1) + " · " + (s.cover ? "capa conferida" : "conferir capa") + " · " + s.pages + "/12").join("<br>")}</p>` : ""}
       <p>${b.calls} chamadas · ${b.attempts} etapas e tentativas · ${Math.round(b.duration / 1000)} s ${admin ? " · " + money(b.cents) : ""}</p>
       ${b.purged ? "Originais apagados" : b.delivered ? "Entrega registrada em " + stamp(b.delivered) : ""}
       <div class="proof-actions">${admin ? `<button class="btn small secondary" data-action="report" data-id="${b.id}">Uso e consentimento</button><button class="btn small secondary" data-action="cost" data-id="${b.id}">Conferir custo</button>` : ""}
+      ${
+        admin && ["pending", "creating", "checking"].includes(b.payment?.status)
+          ? (b.payment.mode === "local"
+              ? [
+                  ["paid", "Confirmar teste"],
+                  ["declined", "Recusar teste"],
+                  ["expired", "Vencer teste"],
+                ]
+              : [["sync", "Consultar Asaas"]]
+            )
+              .map(
+                ([action, label]) =>
+                  `<button class="btn small secondary" data-id="${b.id}" data-ref="${b.payment.ref}" data-action="${action}">${label}</button>`,
+              )
+              .join("")
+          : ""
+      }
       ${admin && !b.delivered && b.eligible && ["done", "fullPaused"].includes(b.state) ? `<button class="btn small" data-action="full" data-id="${b.id}">${b.full ? "Retomar livro" : "Gerar 12 páginas em teste"}</button>` : ""}
-      ${role !== "support" && !b.delivered && b.state === "complete" ? `<button class="btn small secondary" data-action="delivery" data-id="${b.id}">Registrar entrega comprovada</button>` : ""}</div></div>`,
+      ${role !== "support" && !b.demo && !b.delivered && b.state === "complete" ? `<button class="btn small secondary" data-action="delivery" data-id="${b.id}">Registrar entrega comprovada</button>` : ""}</div></div>`,
         )
         .join("") || "<p>Nenhum livro na fila.</p>"
     }`;
@@ -111,6 +140,23 @@ export async function mountQueue(host, role, esc) {
       const { action, id } = e.target.dataset;
       if (!action) return;
       const body = { id, action };
+      if (e.target.dataset.ref) {
+        if (
+          action === "paid" &&
+          !confirm(
+            "Confirmar o teste? Livros personalizados consomem créditos de IA para as páginas restantes.",
+          )
+        )
+          return;
+        e.target.disabled = true;
+        try {
+          await post("shop", { ...body, ref: e.target.dataset.ref });
+          return refresh();
+        } catch (err) {
+          e.target.disabled = false;
+          return fail(err);
+        }
+      }
       if (
         action === "full" &&
         !confirm(
